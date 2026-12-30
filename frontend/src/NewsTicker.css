@@ -4,18 +4,19 @@
 .tvnews-lead { display: flex; align-items: stretch; border-top: 4px solid #d20a11; }
 .tvnews-flag { display: flex; align-items: center; gap: .5rem; padding: 0 1rem; background: #d20a11; font-weight: 800; white-space: nowrap; }
 .tvnews-dot { width: .6rem; height: .6rem; border-radius: 50%; background: #fff; animation: tvnews-blink 1.2s steps(2, start) infinite; }
-.tvnews-headline { flex: 1; margin: 0; padding: .7rem 1rem; min-height: 3.6rem; background: #fff; color: #0c1f3f; font-size: clamp(1rem, 2.4vw, 1.5rem); font-weight: 700; line-height: 1.25; animation: tvnews-in .35s ease-out; }
-.tvnews-headline strong { color: #b5080e; font-size: 1.25em; }
+.tvnews .tvnews-headline { flex: 1; margin: 0; padding: 1rem 1.25rem 1.1rem; min-height: 7rem; background: #fff; color: #111; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: clamp(1.25rem, 2.2vw, 1.75rem); font-weight: 600; font-style: normal; line-height: 1.4; letter-spacing: normal; text-transform: none; text-shadow: none; animation: tvnews-in .35s ease-out; }
+.tvnews .tvnews-headline strong { display: block; margin-bottom: .15rem; color: #a3060c; font-size: clamp(2rem, 4.5vw, 3rem); font-weight: 800; line-height: 1.1; }
+.tvnews .tvnews-headline .tvnews-cite { color: #0b4f9c; font-size: 1rem; padding: 0 .2rem; }
 .tvnews-pause { border: 0; padding: 0 .9rem; background: #e6e9ef; color: #0c1f3f; font: inherit; font-weight: 700; cursor: pointer; }
 .tvnews-crawl { display: flex; align-items: center; }
 .tvnews-clock { align-self: stretch; display: flex; align-items: center; padding: 0 .75rem; background: #ffd400; color: #111; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tvnews-window { flex: 1; min-width: 0; overflow: hidden; }
-.tvnews-track { display: flex; width: max-content; animation: tvnews-crawl 50s linear infinite; }
+.tvnews-track { display: flex; width: max-content; animation: tvnews-crawl 70s linear infinite; }
 .tvnews-track ul { display: flex; margin: 0; padding: 0; list-style: none; }
-.tvnews-track li { white-space: nowrap; padding: .6rem 1.25rem; border-right: 3px solid #d20a11; }
+.tvnews-track li { white-space: nowrap; padding: .75rem 1.5rem; font-size: 1.125rem; font-weight: 500; line-height: 1.4; border-right: 3px solid #d20a11; }
 .tvnews-track strong { color: #ffd400; }
 .tvnews-cite { margin-left: .15em; text-decoration: none; font-weight: 700; }
-.tvnews-sources { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0; padding: .4rem 1rem; list-style: none; background: #071329; font-size: .75rem; }
+.tvnews-sources { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0; padding: .4rem 1rem; list-style: none; background: #071329; font-size: .875rem; line-height: 1.6; }
 .tvnews[data-paused="true"] .tvnews-track, .tvnews[data-paused="true"] .tvnews-dot { animation-play-state: paused; }
 @keyframes tvnews-crawl { to { transform: translateX(-50%); } }
 @keyframes tvnews-blink { to { visibility: hidden; } }
@@ -23,10 +24,10 @@
 @media (max-width: 560px) {
   .tvnews-lead { flex-wrap: wrap; }
   .tvnews-flag { flex: 1; padding: .35rem 1rem; }
-  .tvnews-headline { order: 3; flex-basis: 100%; min-height: 5.2rem; }
+  .tvnews .tvnews-headline { order: 3; flex-basis: 100%; min-height: 10rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tvnews-headline, .tvnews-dot { animation: none; }
+  .tvnews .tvnews-headline, .tvnews-dot { animation: none; }
   .tvnews-track { animation: none; }
   .tvnews-window { overflow-x: auto; }
 }
