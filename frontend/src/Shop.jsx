@@ -47,7 +47,7 @@ export default function Shop() {
   const [basket, setBasket] = useState(() => saved().basket ?? {}); // productId -> quantity
   const [note, setNote] = useState(() => saved().note ?? '');
   const [step, setStep] = useState(() => saved().step ?? 1); // 1 vegetables, 3 pickup, 4 pay
-  const [pickup, setPickup] = useState('');
+  const [pickup, setPickup] = useState(() => saved().pickup ?? '');
   // The favourite is remembered on this device.
   const [favourite, setFavourite] = useState(() => { try { return localStorage.getItem('av-favourite') ?? ''; } catch { return ''; } });
   const toggleFavourite = id => {
@@ -97,8 +97,8 @@ export default function Shop() {
   }, []);
   useEffect(load, [load]);
   useEffect(() => {
-    try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step })); } catch { /* storage blocked */ }
-  }, [outletId, basket, note, step]);
+    try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step, pickup })); } catch { /* storage blocked */ }
+  }, [outletId, basket, note, step, pickup]);
 
   // Before pickup, a vegetable is available if any outlet has it.
   const stock = id => mostAnywhere(data.stock, id);
