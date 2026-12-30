@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { playSwoosh, unlockSwoosh } from './swoosh.js';
 import './RotatingFood.css';
 
-const FOODS = ['chapo', 'ugali', 'chips', 'Indomie', 'githeri', 'rice', 'smokies'];
+const FOODS = ['chapo', 'ugali', 'chips', 'Indomie', 'githeri', 'rice', 'smokies','Sweet Potatoes'];
 
 export default function RotatingFood() {
   const [index, setIndex] = useState(0);
