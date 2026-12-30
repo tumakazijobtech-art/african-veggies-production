@@ -19,6 +19,7 @@ export default function App() {
   const [page, setPage] = useState(location.hash.slice(1) || 'order');
   const [menu, setMenu] = useState(false);
   const [collapsed, setCollapsed] = useState(heroSeen);
+  const [aboutTaps, setAboutTaps] = useState(0);
 
   useEffect(() => {
     const onHash = () => { setPage(location.hash.slice(1) || 'order'); setMenu(false); };
@@ -53,14 +54,23 @@ export default function App() {
     if (!home) return;
     try { localStorage.setItem(HERO_SEEN, '1'); } catch { /* storage blocked */ }
   }, [home]);
-  useEffect(() => { if (page === 'about') scrollTo(0, 0); }, [page]);
+  // About always goes to the hero at the top, even when About is already open.
+  useEffect(() => {
+    if (page !== 'about') return;
+    const frame = requestAnimationFrame(() => scrollTo({ top: 0, behavior: 'instant' }));
+    return () => cancelAnimationFrame(frame);
+  }, [page, aboutTaps]);
 
   return (
     <>
       <div className="topbar">
         <a className="brand" href="#order"><img src="/images/African Veggies Origin Logo.png" alt="African Veggies" style={{ height: 60, borderRadius: 15 }} /></a>
         {/* The menu is only hidden, never removed, so the music keeps playing. */}
-        <nav id="site-menu" className="wrap" aria-label="Sections" data-open={menu} onClick={e => { if (e.target.closest('a')) setMenu(false); }}>
+        <nav id="site-menu" className="wrap" aria-label="Sections" data-open={menu} onClick={e => {
+          const tapped = e.target.closest('a');
+          if (tapped) setMenu(false);
+          if (tapped?.hash === '#about') setAboutTaps(n => n + 1);
+        }}>
           {link('order', 'Order')}
           {link('about', 'About')}
           {Object.entries(SOON).map(([id, label]) => <span key={id}>{link(id, label)}</span>)}
