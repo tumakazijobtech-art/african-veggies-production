@@ -1,0 +1,15 @@
+.pickup-details { scroll-margin-top: 80px; }
+.pd { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.pd .pd-photo { width: 100%; height: 100%; max-height: min(420px, calc(100svh - 140px)); object-fit: cover; border-radius: 10px; }
+.pd-body > :first-child { margin-top: 0; }
+.pd-body select { display: block; width: 100%; margin-top: 6px; }
+.pd-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.pd-times button { min-height: 44px; padding: 8px; }
+.pd-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; }
+.receipt { text-align: center; }
+.receipt strong { display: block; margin: 8px 0 12px; font-size: 2rem; letter-spacing: .08em; user-select: all; }
+@media (max-width: 720px) {
+  .pd { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; }
+  .pd .pd-photo { height: 18svh; }
+  .pd-body p { margin: 8px 0; }
+}

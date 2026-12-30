@@ -8,6 +8,7 @@ import './Shop.css';
 import './Availability.css';
 import './cart.css';
 import PickupPicker from './PickupPicker.jsx';
+import PickupDetails from './PickupDetails.jsx';
 import { outletPhoto } from './outletPhoto.js';
 import { payForOrder } from './pay.js';
 import { checkOutlet, mostAnywhere, qtyAt } from './stockCheck.js';
@@ -59,6 +60,9 @@ export default function Shop() {
   const [spot, setSpot] = useState('managu');
   const [open, setOpen] = useState(false);
   const product = useRef(null);
+  const details = useRef(null);
+  // The last paid order code, kept on this device.
+  const [code, setCode] = useState(() => { try { return localStorage.getItem('av-last-code') ?? ''; } catch { return ''; } });
   const [cheer, setCheer] = useState(null);
   const cheers = useRef(0);
   useEffect(() => {
@@ -132,7 +136,6 @@ export default function Shop() {
       .filter(slot => new Date(`${slot}:00+03:00`) > Date.now());
   }) : [];
   const slot = slots.includes(pickup) ? pickup : slots[0] ?? '';
-  const days = [...new Set(slots.map(s => s.slice(0, 10)))];
   const count = Object.values(basket).reduce((n, q) => n + q, 0);
   const p = data?.products.find(x => x._id === spot) ?? data?.products[0];
   // The vegetable flies from the + button into the cart.
@@ -188,6 +191,10 @@ export default function Shop() {
     try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step: 3 })); } catch { /* storage blocked */ }
     location.hash = 'login';
   };
+  const rememberCode = value => {
+    setCode(value);
+    try { localStorage.setItem('av-last-code', value); } catch { /* storage blocked */ }
+  };
   const pay = async e => {
     e.preventDefault();
     setBusy(true); setStatus('');
@@ -196,7 +203,8 @@ export default function Shop() {
       const result = await payForOrder({ outletId: outlet._id, items, note, email: PAYMENT_EMAIL, pickupAt: new Date(`${slot}:00+03:00`).toISOString() });
       if (result.paid) {
         setBasket({}); setNote(''); setStep(1);
-        setStatus(`Payment received. Your pickup code is ${result.pickupCode}.`);
+        rememberCode(result.pickupCode);
+        scrollTo(document.getElementById('view'));
         load();
       } else setStatus(result.cancelled ? 'Payment cancelled. Your cart is saved.' : 'Payment is not confirmed yet. Check My orders shortly.');
     } catch (err) { setStatus(err.message); load(); } // fresh stock figures, in case something sold out
@@ -213,6 +221,14 @@ export default function Shop() {
     <main className="wrap" id="view">
       {failed && <p role="alert">We could not load the vegetables. <button onClick={load}>Try again</button></p>}
       {!data && !failed && <p role="status">Loading vegetables. This can take a minute.</p>}
+      {code && current === 1 && (
+        <div className="card receipt" role="status">
+          Payment received. Your order code is
+          <strong>{code}</strong>
+          <button type="button" onClick={() => navigator.clipboard?.writeText(code)}>Copy code</button>{' '}
+          <button type="button" onClick={() => rememberCode('')}>Dismiss</button>
+        </div>
+      )}
       {p && (
         <>
           <ol className="order-steps" aria-label="Order steps">
@@ -300,28 +316,20 @@ export default function Shop() {
           </>)}
           {current === 3 && outlet && (<>
             {!ranked.some(o => checks[o._id].full) && <p role="status">No single pickup point has your whole cart. The closest matches are listed first.</p>}
-            <PickupPicker outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} onSelect={setOutletId} onFavourite={toggleFavourite} />
-            {!check.full && (
-              <div className="card stock-warning" role="alert">
-                <p><strong>{outlet.name}</strong> has {shortText(check.short)}.</p>
-                <p>Choose another pickup point, or take what this one has.</p>
-                <button type="button" disabled={!check.supplied} onClick={takeAvailable}>Take what’s available</button>
-              </div>
-            )}
-            <div className="card">
-              {outletPhoto(outlet) && <img className="pickup-large" src={outletPhoto(outlet)} alt={outlet.name} />}
-              <h3>{outlet.name}</h3>
-              <label>Day<select value={slot.slice(0, 10)} onChange={e => setPickup(slots.find(x => x.startsWith(e.target.value)))}>
-                {days.map(d => <option key={d} value={d}>{day(`${d}T12:00:00+03:00`)}</option>)}</select></label>
-              <label>Time<select value={slot} onChange={e => setPickup(e.target.value)}>
-                {slots.filter(x => x.startsWith(slot.slice(0, 10))).map(x => <option key={x} value={x}>{x.slice(11)}</option>)}</select></label>
-              <p>{outlet.location}. Open {outlet.opens}:00 to {outlet.closes}:00.</p>
-              <p><strong>Outlet support:</strong> <a href={`tel:${outlet.phone}`}>{outlet.phone}</a></p>
-            </div>
-            <div className="step-bar card">
-              <button type="button" onClick={() => go(1)}>Back</button>
-              <span><strong>{count} {count === 1 ? 'item' : 'items'}</strong><br />KSh {total.toLocaleString('en-KE')}</span>
-              <button type="button" disabled={!slot || !check.full} onClick={() => { setOutletId(outlet._id); go(4); }}>Next: pay</button>
+            <PickupPicker outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} onFavourite={toggleFavourite}
+              onSelect={id => { setOutletId(id); requestAnimationFrame(() => scrollTo(details.current)); }} />
+            <div ref={details} className="pickup-details">
+              {!check.full && (
+                <div className="card stock-warning" role="alert">
+                  <p><strong>{outlet.name}</strong> has {shortText(check.short)}.</p>
+                  <p>Choose another pickup point, or take what this one has.</p>
+                  <button type="button" disabled={!check.supplied} onClick={takeAvailable}>Take what’s available</button>
+                </div>
+              )}
+              <PickupDetails key={outlet._id} outlet={outlet} photo={outletPhoto(outlet)} slots={slots} selected={slot}
+                formatDay={day} disabled={!check.full} onBack={() => go(1)}
+                summary={`${count} ${count === 1 ? 'item' : 'items'}, KSh ${total.toLocaleString('en-KE')}`}
+                onPickTime={time => { setPickup(time); setOutletId(outlet._id); go(4); }} />
             </div>
           </>)}
           {current === 4 && outlet && (
@@ -329,7 +337,7 @@ export default function Shop() {
               <h2>Check your order and pay</h2>
               {data.products.filter(v => basket[v._id]).map(v => <p className="line" key={v._id}><span>{basket[v._id]} × {v.name}</span><span>KSh {v.price * basket[v._id]}</span></p>)}
               <p className="line"><strong>Total</strong><strong>KSh {total.toLocaleString('en-KE')}</strong></p>
-              <p><strong>Pickup:</strong> {outlet.name}, {slot ? `${day(`${slot}:00+03:00`)} at ${slot.slice(11)}` : 'choose a time'} <button type="button" onClick={() => go(3)}>Change</button></p>
+              <p><strong>Pickup:</strong> {outlet.name}, {slot ? `${day(`${slot}:00+03:00`)} at ${slot.slice(11)}` : 'choose a time'}</p>
               <div className="step-bar">
                 <button type="button" onClick={() => go(3)}>Back</button>
                 <button disabled={busy || !slot}>{busy ? 'Please wait' : `Pay KSh ${total.toLocaleString('en-KE')}`}</button>
