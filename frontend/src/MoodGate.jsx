@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './MoodGate.css';
 
@@ -10,11 +10,24 @@ const WELCOME = {
 };
 const QUIET_SAD = 'Sorry it\u2019s a heavy one. Take your time and look around.';
 let answered = false; // ask once each time the site is loaded
+const HIDE_KEY = 'av-mood-off'; // set when the visitor chooses never to be asked again
+const hidden = () => { try { return localStorage.getItem(HIDE_KEY) === '1'; } catch { return false; } };
+const silence = () => {
+  window.dispatchEvent(new CustomEvent('av-effects', { detail: false }));
+  window.dispatchEvent(new CustomEvent('av-mood', { detail: 'silent' }));
+};
 
 export default function MoodGate({ onOrder }) {
-  const [open, setOpen] = useState(!answered);
+  const [open, setOpen] = useState(() => !answered && !hidden());
   const [message, setMessage] = useState('');
   const [mood, setMood] = useState(null); // set once the first question is answered
+
+  // Keeps the site silent on later visits. The delay lets the listeners start first.
+  useEffect(() => {
+    if (!hidden()) return;
+    const timer = setTimeout(silence, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!open) {
     if (!message) return null;
@@ -23,7 +36,7 @@ export default function MoodGate({ onOrder }) {
       <div className="mood-welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-text">
         <div className="mood-welcome-card">
           <p id="welcome-text">{message}</p>
-          <button type="button" className="mood-order" autoFocus onClick={e => { setMessage(''); onOrder(e); }}>Pre-order greens →</button>
+          <button type="button" className="mood-order" autoFocus onClick={e => { setMessage(''); window.dispatchEvent(new Event('av-collapse-hero')); onOrder?.(e); }}>Pre-order greens →</button>
           <button type="button" className="mood-browse" onClick={() => setMessage('')}>Look around first</button>
         </div>
       </div>,
@@ -39,6 +52,13 @@ export default function MoodGate({ onOrder }) {
     window.dispatchEvent(new CustomEvent('av-effects', { detail: !silent }));
     window.dispatchEvent(new CustomEvent('av-mood', { detail: silent ? 'silent' : picked }));
     setMessage((silent && picked === 'sad' ? QUIET_SAD : WELCOME[picked]) ?? '');
+    setOpen(false);
+  };
+
+  const neverAgain = () => {
+    answered = true;
+    try { localStorage.setItem(HIDE_KEY, '1'); } catch { /* storage blocked */ }
+    silence();
     setOpen(false);
   };
 
@@ -58,6 +78,7 @@ export default function MoodGate({ onOrder }) {
           ))}
         </div>
         {!mood && <button type="button" className="mood-skip" onClick={() => finish('skip', 'playful')}>Skip</button>}
+        <button type="button" className="mood-never" onClick={neverAgain}>Never show this again</button>
       </div>
     </div>,
     document.body

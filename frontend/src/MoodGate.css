@@ -5,6 +5,7 @@
 .mood-options button { padding: 12px 22px; border: 1px solid #b9dca8; border-radius: 999px; background: transparent; color: #fff; font-size: 1rem; cursor: pointer; }
 .mood-options button:hover, .mood-options button:focus-visible { background: #b9dca8; color: #12301f; }
 .mood-skip { margin-top: 22px; border: 0; background: none; color: #b9dca8; text-decoration: underline; cursor: pointer; }
+.mood-never { display: block; margin: 14px auto 0; padding: 8px; border: 0; background: none; color: #b9dca8; font-size: .9rem; text-decoration: underline; cursor: pointer; }
 .mood-welcome { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.7); }
 .mood-welcome-card { width: 100%; max-width: 420px; box-sizing: border-box; padding: 32px 24px; border-radius: 18px; background: #fff; color: #12301f; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
 .mood-welcome-card p { margin: 0 0 24px; font: 600 1.4rem/1.4 Lora, Georgia, serif; color: #12301f; }

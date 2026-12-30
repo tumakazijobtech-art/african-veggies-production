@@ -10,12 +10,15 @@ import Dashboard from './Dashboard.jsx';
 import SoundControls from './SoundControls.jsx';
 import './Nav.css';
 
-const SOON = { ideas: 'New products', mine: 'My orders', trace: 'Trace a batch' };
+const SOON = { mine: 'My orders', trace: 'Trace a batch' };
+const HERO_SEEN = 'av-hero-seen'; // set after the first visit, so later visits open at the order section
+const heroSeen = () => { try { return localStorage.getItem(HERO_SEEN) === '1'; } catch { return false; } };
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [page, setPage] = useState(location.hash.slice(1) || 'order');
   const [menu, setMenu] = useState(false);
+  const [collapsed, setCollapsed] = useState(heroSeen);
 
   useEffect(() => {
     const onHash = () => { setPage(location.hash.slice(1) || 'order'); setMenu(false); };
@@ -26,10 +29,31 @@ export default function App() {
     return () => removeEventListener('hashchange', onHash);
   }, []);
 
+  // Sent by the pre-order button and by the order steps.
+  useEffect(() => {
+    const collapse = () => {
+      setCollapsed(true);
+      if (location.hash === '#about') location.hash = 'order';
+      requestAnimationFrame(() => document.getElementById('view')?.scrollIntoView());
+    };
+    addEventListener('av-collapse-hero', collapse);
+    return () => removeEventListener('av-collapse-hero', collapse);
+  }, []);
+
   const staff = user && user.role !== 'customer';
   const done = u => { setUser(u); location.hash = u.role === 'customer' ? 'order' : 'dashboard'; };
   const logout = () => { localStorage.removeItem('av-token'); setUser(null); location.hash = 'order'; };
   const link = (id, label) => <a href={`#${id}`} className={page === id ? 'active on' : ''} aria-current={page === id ? 'page' : undefined}>{label}</a>;
+
+  const signingIn = ['login', 'signup', 'reset'].includes(page) && !user;
+  const home = !signingIn && !(page === 'dashboard' && staff) && !SOON[page] && !page.startsWith('trace/');
+
+  // The hero is open on the first visit only. The About link opens it again.
+  useEffect(() => {
+    if (!home) return;
+    try { localStorage.setItem(HERO_SEEN, '1'); } catch { /* storage blocked */ }
+  }, [home]);
+  useEffect(() => { if (page === 'about') scrollTo(0, 0); }, [page]);
 
   return (
     <>
@@ -38,6 +62,7 @@ export default function App() {
         {/* The menu is only hidden, never removed, so the music keeps playing. */}
         <nav id="site-menu" className="wrap" aria-label="Sections" data-open={menu} onClick={e => { if (e.target.closest('a')) setMenu(false); }}>
           {link('order', 'Order')}
+          {link('about', 'About')}
           {Object.entries(SOON).map(([id, label]) => <span key={id}>{link(id, label)}</span>)}
           {staff && link('dashboard', 'Dashboard')}
           {user ? <a href="#order" onClick={logout}>Log out</a> : <>{link('login', 'Log in')}{link('signup', 'Sign up')}</>}
@@ -49,13 +74,13 @@ export default function App() {
           </button>
         </div>
       </div>
-      {['login', 'signup', 'reset'].includes(page) && !user ? <Login key={page} mode={page} onDone={done} />
-        : page === 'dashboard' && staff ? <Dashboard user={user} />
+      {signingIn ? <Login key={page} mode={page} onDone={done} />
+        : page === 'dashboard' && staff ? <><Dashboard user={user} /><NewProducts user={user} /></>
         : page === 'mine' ? (user ? <MyOrders /> : <Login key="login" mode="login" onDone={done} />)
-        : page === 'ideas' ? <NewProducts user={user} />
         : page === 'trace' || page.startsWith('trace/') ? <Trace code={page.slice(6)} />
         : SOON[page] ? <main className="wrap" id="view"><h1>{SOON[page]}</h1><p>This page is coming soon.</p></main>
-        : <><Hero /><Shop /></>}
+        // The hero is hidden rather than removed, so anything playing inside it carries on.
+        : <><div hidden={collapsed && page !== 'about'}><Hero /></div><Shop /></>}
       <footer className="wrap">
         <aside className="safety">
           <h2>Food safety notice</h2>

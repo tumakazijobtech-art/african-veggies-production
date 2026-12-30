@@ -184,8 +184,13 @@ export default function Shop() {
   try { signedIn = !!localStorage.getItem('av-token'); } catch { /* storage blocked */ }
   // Payment is only offered when the chosen outlet has the whole cart.
   const current = signedIn && count ? (step === 4 && !check?.full ? 3 : step) : 1;
-  const go = n => { setStep(n); setOpen(false); setStatus(''); scrollTo(document.getElementById('view')); };
+  const go = n => { setStep(n); setOpen(false); setStatus('');
+    if (n > 1) window.dispatchEvent(new Event('av-collapse-hero'));
+    // Scroll after the new step is drawn, so the position is right.
+    requestAnimationFrame(() => scrollTo(document.getElementById('view')));
+  };
   const next = () => {
+    window.dispatchEvent(new Event('av-collapse-hero'));
     if (signedIn) return go(3);
     // Saved now, so the visitor returns to the pickup step after signing in.
     try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step: 3 })); } catch { /* storage blocked */ }
@@ -217,8 +222,9 @@ export default function Shop() {
   const day = value => new Date(value).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const photo = item => <img src={item.photos?.[0] ?? `/images/${GALLERY[item._id]?.[0]}`} alt={item.name} />;
 
+  // The payment step is short, so it is made screen-high to let it reach the top.
   return (
-    <main className="wrap" id="view">
+    <main className="wrap" id="view" style={{ scrollMarginTop: 80, minHeight: current === 4 ? '100svh' : undefined }}>
       {failed && <p role="alert">We could not load the vegetables. <button onClick={load}>Try again</button></p>}
       {!data && !failed && <p role="status">Loading vegetables. This can take a minute.</p>}
       {code && current === 1 && (
