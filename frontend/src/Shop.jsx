@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getCatalogue } from './api.js';
+import { batchCode } from './batchCode.js';
 import Slider from './Slider.jsx';
 import { VEG } from './vegContent.js';
 import './Shop.css';
+import './Availability.css';
+import './cart.css';
+import PickupPicker from './PickupPicker.jsx';
+import { outletPhoto } from './outletPhoto.js';
+import { payForOrder } from './pay.js';
+import { checkOutlet, mostAnywhere, qtyAt } from './stockCheck.js';
 
 const GALLERY = {
   managu: ['managu-1.jpeg', 'managu-2.jpeg', 'managu-3.jpeg'],
@@ -17,16 +25,47 @@ const STEPS = ['Vegetables', 'Sign in', 'Pickup', 'Pay'];
 // The order is kept while the visitor is away on the sign-in page.
 const saved = () => { try { return JSON.parse(sessionStorage.getItem('av-order')) ?? {}; } catch { return {}; } };
 
+// Customers are not asked for an email, but Paystack needs one to start a payment.
+const PAYMENT_EMAIL = 'pandorasboxafrica@gmail.com';
+
+// Shown in turn each time a vegetable goes into the cart.
+const CHEERS = ['Great choice!', 'Nice one, comrade!', 'Your plate just got greener!', 'Good pick!'];
+
+// Inline, so the site's other styles cannot make the pop-up bigger.
+const CHEER_STYLE = {
+  all: 'initial', position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 2147483000,
+  width: 'max-content', maxWidth: 'calc(100vw - 32px)', padding: '6px 14px', borderRadius: 999,
+  background: '#173d2e', color: '#fff', font: '600 14px/1.4 system-ui, sans-serif', textAlign: 'center',
+  boxShadow: '0 3px 10px rgba(0,0,0,.2)', pointerEvents: 'none'
+};
+
 export default function Shop() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const [outletId, setOutletId] = useState(() => saved().outletId ?? '');
   const [basket, setBasket] = useState(() => saved().basket ?? {}); // productId -> quantity
   const [note, setNote] = useState(() => saved().note ?? '');
-  const [soon, setSoon] = useState(false);
+  const [step, setStep] = useState(() => saved().step ?? 1); // 1 vegetables, 3 pickup, 4 pay
+  const [pickup, setPickup] = useState('');
+  // The favourite is remembered on this device.
+  const [favourite, setFavourite] = useState(() => { try { return localStorage.getItem('av-favourite') ?? ''; } catch { return ''; } });
+  const toggleFavourite = id => {
+    const value = favourite === id ? '' : id;
+    setFavourite(value);
+    try { localStorage.setItem('av-favourite', value); } catch { /* storage blocked */ }
+  };
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
   const [spot, setSpot] = useState('managu');
   const [open, setOpen] = useState(false);
   const product = useRef(null);
+  const [cheer, setCheer] = useState(null);
+  const cheers = useRef(0);
+  useEffect(() => {
+    if (!cheer) return;
+    const timer = setTimeout(() => setCheer(null), 4000);
+    return () => clearTimeout(timer);
+  }, [cheer]);
   const [search, setSearch] = useState('');
   const [cooking, setCooking] = useState(false);
   const [turned, setTurned] = useState(false); // so the card only animates after a flip
@@ -54,36 +93,121 @@ export default function Shop() {
   }, []);
   useEffect(load, [load]);
   useEffect(() => {
-    try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note })); } catch { /* storage blocked */ }
-  }, [outletId, basket, note]);
+    try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step })); } catch { /* storage blocked */ }
+  }, [outletId, basket, note, step]);
 
-  const outlet = data?.outlets.find(o => o._id === outletId) ?? data?.outlets[0];
-  const stock = id => data.stock.find(s => s.productId === id && s.outletId === outlet?._id)?.qty ?? 0;
+  // Before pickup, a vegetable is available if any outlet has it.
+  const stock = id => mostAnywhere(data.stock, id);
+  // The real number left, counted across all pickup points. At LOW or fewer it is highlighted.
+  const LOW = 5;
+  const leftInAll = id => data.stock.filter(s => s.productId === id && data.outlets.some(o => o._id === s.outletId)).reduce((n, s) => n + s.qty, 0);
+  const stockLabel = id => {
+    const n = leftInAll(id);
+    const places = data.outlets.filter(o => qtyAt(data.stock, o._id, id) > 0).length;
+    const where = places === 1 ? 'at 1 outlet' : `across ${places} outlets`;
+    return <span className={`left-count${n <= LOW ? ' low' : ''}`}>{!n ? 'Sold out' : n <= LOW ? `Only ${n} left ${where}` : `${n} left ${where}`}</span>;
+  };
   const change = (id, n) => setBasket(b => ({ ...b, [id]: Math.max(0, (b[id] ?? 0) + n) }));
   const total = data?.products.reduce((sum, p) => sum + p.price * (basket[p._id] ?? 0), 0) ?? 0;
 
+  // Outlets with the whole cart come first, then the closest matches.
+  const checks = Object.fromEntries((data?.outlets ?? []).map(o => [o._id, checkOutlet(data.stock, o._id, basket)]));
+  const ranked = [...(data?.outlets ?? [])].sort((x, y) => checks[y._id].full - checks[x._id].full || checks[y._id].supplied - checks[x._id].supplied);
+  // The visitor's choice, else their favourite if it has everything, else the best match.
+  const outlet = data?.outlets.find(o => o._id === outletId) ?? data?.outlets.find(o => o._id === favourite && checks[o._id].full) ?? ranked[0];
+  const check = outlet ? checks[outlet._id] : null;
+
+  const productName = id => data.products.find(v => v._id === id)?.name ?? id;
+  const shortText = short => short.map(l => l.has ? `only ${l.has} of your ${l.wanted} ${productName(l.productId)}` : `no ${productName(l.productId)}`).join(', ');
+  const availability = o => ({ full: checks[o._id].full, text: checks[o._id].full ? '✅ Has everything' : `⚠️ Has ${shortText(checks[o._id].short)}` });
+  // Cuts the cart down only when the visitor asks for it.
+  const takeAvailable = () => {
+    setOutletId(outlet._id);
+    setBasket(b => Object.fromEntries(Object.entries(b).map(([id, q]) => [id, Math.min(q, qtyAt(data.stock, outlet._id, id))])));
+  };
+  // Pickup slots for today and the next 2 days, within opening hours (Nairobi time).
+  const slots = outlet ? [0, 1, 2].flatMap(ahead => {
+    const date = new Date(Date.now() + ahead * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
+    return Array.from({ length: outlet.closes - outlet.opens }, (_, i) => `${date}T${String(outlet.opens + i).padStart(2, '0')}:00`)
+      .filter(slot => new Date(`${slot}:00+03:00`) > Date.now());
+  }) : [];
+  const slot = slots.includes(pickup) ? pickup : slots[0] ?? '';
+  const days = [...new Set(slots.map(s => s.slice(0, 10)))];
   const count = Object.values(basket).reduce((n, q) => n + q, 0);
   const p = data?.products.find(x => x._id === spot) ?? data?.products[0];
+  // The vegetable flies from the + button into the cart.
+  const celebrate = (item, button) => {
+    setCheer({ id: cheers.current, text: `✓ ${item.name} added. ${CHEERS[cheers.current % CHEERS.length]}` });
+    cheers.current += 1;
+    const cart = document.querySelector('.cartbtn');
+    if (!cart || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const from = button.getBoundingClientRect(), to = cart.getBoundingClientRect();
+    // A plain round picture: no frame or shadow, and a broken file shows no icon.
+    const dot = document.createElement('div');
+    dot.className = 'fly-veg';
+    dot.setAttribute('aria-hidden', 'true');
+    const photo = item.photos?.[0] ?? `/images/${GALLERY[item._id]?.[0]}`;
+    dot.style.backgroundImage = `url("${encodeURI(photo)}")`;
+    dot.style.left = `${from.left + from.width / 2 - 28}px`;
+    dot.style.top = `${from.top + from.height / 2 - 28}px`;
+    document.body.append(dot);
+    const x = to.left + to.width / 2 - (from.left + from.width / 2), y = to.top + to.height / 2 - (from.top + from.height / 2);
+    const flight = dot.animate([
+      { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+      { transform: `translate(${x / 2}px, ${y / 2 - 90}px) scale(1.1)`, opacity: 1, offset: .45 },
+      { transform: `translate(${x}px, ${y}px) scale(.2)`, opacity: 0 }
+    ], { duration: 700, easing: 'ease-in-out', fill: 'forwards' }); // forwards: it never jumps back
+    const land = () => {
+      if (!dot.isConnected) return;
+      dot.remove();
+      cart.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], 300);
+    };
+    flight.onfinish = land;
+    setTimeout(land, 1000); // backup, so nothing is ever left on the page
+  };
   const stepper = item => {
     const qty = basket[item._id] ?? 0;
     return (
       <div className="qty">
         <button type="button" className="alt" data-sound="remove" onClick={() => change(item._id, -1)} disabled={!qty} aria-label={`Fewer ${item.name}`}>−</button>
         <output>{qty}</output>
-        <button type="button" className="alt" data-sound="add" onClick={() => change(item._id, 1)} disabled={qty >= stock(item._id)} aria-label={`More ${item.name}`}>+</button>
+        <button type="button" className="alt" data-sound="add" onClick={e => { change(item._id, 1); celebrate(item, e.currentTarget); }} disabled={qty >= stock(item._id)} aria-label={`More ${item.name}`}>+</button>
       </div>
     );
   };
   const info = p ? VEG[p._id] : null;
+  const video = p?.video ?? info?.video;
   let signedIn = false;
   try { signedIn = !!localStorage.getItem('av-token'); } catch { /* storage blocked */ }
-  const next = () => { if (signedIn) setSoon(true); else location.hash = 'login'; };
+  // Payment is only offered when the chosen outlet has the whole cart.
+  const current = signedIn && count ? (step === 4 && !check?.full ? 3 : step) : 1;
+  const go = n => { setStep(n); setOpen(false); setStatus(''); scrollTo(document.getElementById('view')); };
+  const next = () => {
+    if (signedIn) return go(3);
+    // Saved now, so the visitor returns to the pickup step after signing in.
+    try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step: 3 })); } catch { /* storage blocked */ }
+    location.hash = 'login';
+  };
+  const pay = async e => {
+    e.preventDefault();
+    setBusy(true); setStatus('');
+    try {
+      const items = Object.fromEntries(Object.entries(basket).filter(([, q]) => q > 0));
+      const result = await payForOrder({ outletId: outlet._id, items, note, email: PAYMENT_EMAIL, pickupAt: new Date(`${slot}:00+03:00`).toISOString() });
+      if (result.paid) {
+        setBasket({}); setNote(''); setStep(1);
+        setStatus(`Payment received. Your pickup code is ${result.pickupCode}.`);
+        load();
+      } else setStatus(result.cancelled ? 'Payment cancelled. Your cart is saved.' : 'Payment is not confirmed yet. Check My orders shortly.');
+    } catch (err) { setStatus(err.message); load(); } // fresh stock figures, in case something sold out
+    setBusy(false);
+  };
   const matches = data?.products.filter(v => `${v.name} ${v.english}`.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   // Batch records for this vegetable. Expected: data.batches = [{ _id, productId, outletId, date, farm }]
   const batches = data?.batches?.filter(b => b.productId === p?._id) ?? [];
   const outletName = id => data.outlets.find(o => o._id === id)?.name ?? 'Pickup outlet';
   const day = value => new Date(value).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  const photo = item => <img src={`/images/${GALLERY[item._id]?.[0]}`} alt={item.name} />;
+  const photo = item => <img src={item.photos?.[0] ?? `/images/${GALLERY[item._id]?.[0]}`} alt={item.name} />;
 
   return (
     <main className="wrap" id="view">
@@ -92,17 +216,11 @@ export default function Shop() {
       {p && (
         <>
           <ol className="order-steps" aria-label="Order steps">
-            {STEPS.map((step, i) => <li key={step} aria-current={i === 0 ? 'step' : undefined}><span>{i + 1}</span>{step}</li>)}
+            {STEPS.map((step, i) => <li key={step} aria-current={i + 1 === current ? 'step' : undefined}><span>{i + 1 < current ? '✓' : i + 1}</span>{step}</li>)}
           </ol>
+          {current === 1 && (<>
           <h1>What would you like, and how much?</h1>
-          {outlet ? (
-            <label className="card outlet">Collect from
-              <select value={outlet._id} onChange={e => { setOutletId(e.target.value); setBasket({}); }}>
-                {data.outlets.map(o => <option key={o._id} value={o._id}>{o.name}, {o.area}</option>)}
-              </select>
-              <small>{outlet.location}. Call <a href={`tel:${outlet.phone}`}>{outlet.phone}</a></small>
-            </label>
-          ) : <p className="muted">No pickup outlets are open yet. Please check back soon.</p>}
+          {!outlet && <p className="muted">No pickup points are open yet. Please check back soon.</p>}
           <label className="search">Search vegetables
             <input type="search" value={search} placeholder="e.g. terere, spider plant" onChange={e => setSearch(e.target.value)} />
           </label>
@@ -112,8 +230,8 @@ export default function Shop() {
                 <section key="cook" className="veg-side veg-recipe turning" aria-label={`Cooking ${p.name}`}>
                   <p className="kicker">From our kitchen</p>
                   <h3>Cooking {p.name}</h3>
-                  {info.video ? (
-                    <iframe className="video-box" src={`https://www.youtube-nocookie.com/embed/${info.video}`} title={`How to cook ${p.name}`} allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+                  {video ? (
+                    <iframe className="video-box" src={`https://www.youtube-nocookie.com/embed/${video}`} title={`How to cook ${p.name}`} allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
                   ) : <div className="video-box">Video lesson coming soon</div>}
                   <ol className="steps">{info.steps?.map(step => <li key={step}><span>{step}</span></li>)}</ol>
                   <p className="tip">{info.tip}</p>
@@ -121,7 +239,7 @@ export default function Shop() {
                 </section>
               ) : (
                 <div key="picture" className={`veg-side${turned ? ' turning' : ''}`}>
-                  <Slider key={p._id} name={p.name} files={GALLERY[p._id]} />
+                  <Slider key={p._id} name={p.name} files={p.photos?.length ? p.photos : GALLERY[p._id]} />
                   {info && <button type="button" className="pill cook-open" onClick={() => { setCooking(true); setTurned(true); }}>How to cook {p.name}</button>}
                 </div>
               )}
@@ -131,12 +249,15 @@ export default function Shop() {
               <div className="muted">{p.english}</div>
               <div className="price-badge"><strong>KSh {p.price}</strong> per {p.unit}</div>
               {stepper(p)}
-              {!stock(p._id) && <div className="muted">Sold out</div>}
+              <div className="stock-line">
+                {stockLabel(p._id)}
+                {stock(p._id) > 0 && stock(p._id) < leftInAll(p._id) && <small> Up to {stock(p._id)} from one outlet</small>}
+              </div>
               {info && (
                 <>
                   <dl className="facts">
                     <div><dt>Taste</dt><dd>{info.taste}</dd></div>
-                    {info.serves && <div><dt>One {p.unit}</dt><dd>{info.serves}</dd></div>}
+                    {(p.serves || info.serves) && <div><dt>One {p.unit}</dt><dd>{p.serves ? `Feeds about ${p.serves} ${p.serves === 1 ? 'person' : 'people'}` : info.serves}</dd></div>}
                   </dl>
                   <div className="learn">
                     <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>Learn more {more ? '−' : '+'}</button>
@@ -146,7 +267,7 @@ export default function Shop() {
                           <li key={b._id}>
                             <strong>{outletName(b.outletId)}:</strong>
                             <div>{day(b.date)}, {b.farm}</div>
-                            <a href="#trace">Trace this batch</a>
+                            <a href={`#trace/${batchCode(b._id)}`}>Trace this batch</a>
                           </li>
                         ))}
                       </ul>
@@ -163,7 +284,8 @@ export default function Shop() {
                 <div key={v._id} className={`chip${v._id === p._id ? ' on' : ''}${stock(v._id) ? '' : ' out'}`}>
                   <button type="button" className="pickveg" data-sound="select" aria-pressed={v._id === p._id} onClick={() => choose(v._id)}>
                     <span className="thumb">{photo(v)}</span><span>{v.name}</span>
-                    <small>{stock(v._id) ? `KSh ${v.price}` : 'Sold out'}</small>
+                    <small>KSh {v.price}</small>
+                    {stockLabel(v._id)}
                   </button>
                   {stepper(v)}
                 </div>
@@ -174,17 +296,59 @@ export default function Shop() {
           <label className="instructions">Special instructions (optional)
             <textarea rows="3" maxLength="300" value={note} placeholder="e.g. Young tender leaves, please" onChange={e => setNote(e.target.value)} />
           </label>
-          <button type="button" className="next-step" disabled={!count} onClick={next}>{signedIn ? 'Next: pickup' : 'Next: sign up or log in'}</button>
-          {soon && <p role="status">Pickup and payment are coming soon. Your vegetables are still in your cart.</p>}
-          <div className="fab">
+          <button type="button" className="next-step" disabled={!count || !outlet} onClick={next}>{signedIn ? 'Next: pickup' : 'Next: sign up or log in'}</button>
+          </>)}
+          {current === 3 && outlet && (<>
+            {!ranked.some(o => checks[o._id].full) && <p role="status">No single pickup point has your whole cart. The closest matches are listed first.</p>}
+            <PickupPicker outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} onSelect={setOutletId} onFavourite={toggleFavourite} />
+            {!check.full && (
+              <div className="card stock-warning" role="alert">
+                <p><strong>{outlet.name}</strong> has {shortText(check.short)}.</p>
+                <p>Choose another pickup point, or take what this one has.</p>
+                <button type="button" disabled={!check.supplied} onClick={takeAvailable}>Take what’s available</button>
+              </div>
+            )}
+            <div className="card">
+              {outletPhoto(outlet) && <img className="pickup-large" src={outletPhoto(outlet)} alt={outlet.name} />}
+              <h3>{outlet.name}</h3>
+              <label>Day<select value={slot.slice(0, 10)} onChange={e => setPickup(slots.find(x => x.startsWith(e.target.value)))}>
+                {days.map(d => <option key={d} value={d}>{day(`${d}T12:00:00+03:00`)}</option>)}</select></label>
+              <label>Time<select value={slot} onChange={e => setPickup(e.target.value)}>
+                {slots.filter(x => x.startsWith(slot.slice(0, 10))).map(x => <option key={x} value={x}>{x.slice(11)}</option>)}</select></label>
+              <p>{outlet.location}. Open {outlet.opens}:00 to {outlet.closes}:00.</p>
+              <p><strong>Outlet support:</strong> <a href={`tel:${outlet.phone}`}>{outlet.phone}</a></p>
+            </div>
+            <div className="step-bar card">
+              <button type="button" onClick={() => go(1)}>Back</button>
+              <span><strong>{count} {count === 1 ? 'item' : 'items'}</strong><br />KSh {total.toLocaleString('en-KE')}</span>
+              <button type="button" disabled={!slot || !check.full} onClick={() => { setOutletId(outlet._id); go(4); }}>Next: pay</button>
+            </div>
+          </>)}
+          {current === 4 && outlet && (
+            <form className="card narrow" onSubmit={pay}>
+              <h2>Check your order and pay</h2>
+              {data.products.filter(v => basket[v._id]).map(v => <p className="line" key={v._id}><span>{basket[v._id]} × {v.name}</span><span>KSh {v.price * basket[v._id]}</span></p>)}
+              <p className="line"><strong>Total</strong><strong>KSh {total.toLocaleString('en-KE')}</strong></p>
+              <p><strong>Pickup:</strong> {outlet.name}, {slot ? `${day(`${slot}:00+03:00`)} at ${slot.slice(11)}` : 'choose a time'} <button type="button" onClick={() => go(3)}>Change</button></p>
+              <div className="step-bar">
+                <button type="button" onClick={() => go(3)}>Back</button>
+                <button disabled={busy || !slot}>{busy ? 'Please wait' : `Pay KSh ${total.toLocaleString('en-KE')}`}</button>
+              </div>
+              <p>Next: approve the payment, get your pickup code by SMS, then collect.</p>
+            </form>
+          )}
+          {status && <p role="status">{status}</p>}
+          {cheer && createPortal(<div key={cheer.id} style={CHEER_STYLE} role="status">{cheer.text}</div>, document.body)}
+          {current === 1 && <div className="fab">
             {open && (
               <section className="cartpanel" aria-label="Your cart">
                 <h3>Your cart</h3>
                 {count ? <ul>{data.products.filter(v => basket[v._id]).map(v => <li key={v._id}><span>{v.name}</span>{stepper(v)}</li>)}</ul> : <p className="muted">Nothing yet. Tap + on a vegetable.</p>}
+                {count > 0 && <button type="button" onClick={next}>Next</button>}
               </section>
             )}
-            <button type="button" className="cartbtn" aria-expanded={open} onClick={() => setOpen(!open)}>🛒 <span>{count} · KSh {total.toLocaleString('en-KE')}</span></button>
-          </div>
+            <button type="button" className="cartbtn" aria-expanded={open} onClick={() => setOpen(!open)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.2" /><circle cx="9" cy="19.5" r="1.3" /><circle cx="17" cy="19.5" r="1.3" /></svg> <span>{count} · KSh {total.toLocaleString('en-KE')}</span></button>
+          </div>}
         </>
       )}
     </main>

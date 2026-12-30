@@ -27,3 +27,32 @@
   .topbar nav#site-menu a { display: block; padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .topbar .menu-toggle span { transition: none; } }
+@media (max-width: 768px) {
+  .topbar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .topbar .brand {
+    order: 1;
+    margin: 0;
+  }
+
+  .topbar .topbar-actions {
+    order: 2;
+    margin: 0 0 0 auto;
+    position: static;
+    width: auto;
+  }
+
+  /* The opened menu drops onto its own row underneath */
+  .topbar #site-menu {
+    order: 3;
+    flex-basis: 100%;
+  }
+}

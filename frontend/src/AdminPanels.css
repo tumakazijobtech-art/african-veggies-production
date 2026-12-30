@@ -1,0 +1,6 @@
+.admin-stats, .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+.admin-grid input, .admin-grid select { display: block; box-sizing: border-box; width: 100%; }
+.table { overflow-x: auto; }
+.table table { width: 100%; border-collapse: collapse; }
+.table th, .table td { padding: 8px; text-align: left; border-bottom: 1px solid #d5ded8; }
+.table input[type="number"] { width: 90px; }

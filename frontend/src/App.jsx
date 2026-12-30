@@ -3,6 +3,9 @@ import { api } from './api.js';
 import Hero from './Hero.jsx';
 import Shop from './Shop.jsx';
 import Login from './Login.jsx';
+import MyOrders from './MyOrders.jsx';
+import NewProducts from './NewProducts.jsx';
+import Trace from './Trace.jsx';
 import Dashboard from './Dashboard.jsx';
 import SoundControls from './SoundControls.jsx';
 import './Nav.css';
@@ -37,7 +40,7 @@ export default function App() {
           {link('order', 'Order')}
           {Object.entries(SOON).map(([id, label]) => <span key={id}>{link(id, label)}</span>)}
           {staff && link('dashboard', 'Dashboard')}
-          {user ? <a href="#order" onClick={logout}>Log out</a> : link('login', 'Log in')}
+          {user ? <a href="#order" onClick={logout}>Log out</a> : <>{link('login', 'Log in')}{link('signup', 'Sign up')}</>}
           <SoundControls />
         </nav>
         <div className="topbar-actions">
@@ -46,8 +49,11 @@ export default function App() {
           </button>
         </div>
       </div>
-      {page === 'login' && !user ? <Login onDone={done} />
+      {['login', 'signup', 'reset'].includes(page) && !user ? <Login key={page} mode={page} onDone={done} />
         : page === 'dashboard' && staff ? <Dashboard user={user} />
+        : page === 'mine' ? (user ? <MyOrders /> : <Login key="login" mode="login" onDone={done} />)
+        : page === 'ideas' ? <NewProducts user={user} />
+        : page === 'trace' || page.startsWith('trace/') ? <Trace code={page.slice(6)} />
         : SOON[page] ? <main className="wrap" id="view"><h1>{SOON[page]}</h1><p>This page is coming soon.</p></main>
         : <><Hero /><Shop /></>}
       <footer className="wrap">

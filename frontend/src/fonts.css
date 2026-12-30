@@ -1,0 +1,16 @@
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-hand: 'Caveat', 'Segoe Print', cursive;
+}
+
+/* !important so these replace the fonts set elsewhere on the site. */
+body, body * { font-family: var(--font-body) !important; }
+body h1, body h2, body h3 { font-weight: 700 !important; letter-spacing: -.02em; }
+
+/* Handwritten accents, used on a few words only. */
+body .hero .food, body .hero .food *, body .hero .hero-tagline, body .veg-recipe .kicker { font-family: var(--font-hand) !important; font-weight: 700 !important; font-style: normal; letter-spacing: 0; }
+body .hero .food { font-size: 1.25em; }
+body .hero .hero-tagline { font-size: 1.8rem; }
+body .veg-recipe .kicker { font-size: 1.25rem; }

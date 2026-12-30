@@ -1,0 +1,1 @@
+export const batchCode = id => `AV-${String(id).slice(-8).toUpperCase()}`;

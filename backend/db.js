@@ -20,7 +20,7 @@ const rules = {
     properties: { name: text, english: text, unit: text, price: whole(1), wholesale: whole(1), active: { bsonType: 'bool' } } },
   batches: { required: ['productId', 'outletId', 'farmName', 'harvested', 'quantity', 'left'],
     properties: { productId: text, outletId: text, farmName: text, harvested: text, quantity: whole(1), left: whole() } },
-  orders: { required: ['userId', 'outletId', 'status', 'items', 'total', 'pickupAt', 'pickupCode', 'createdAt'],
+  orders: { required: ['userId', 'outletId', 'status', 'items', 'total', 'pickupCode', 'createdAt'],
     properties: { status: { enum: ['pending_payment', 'paid', 'ready', 'collected', 'cancelled'] },
       items: { bsonType: 'array', minItems: 1 }, total: whole(1), pickupAt: { bsonType: 'date' }, createdAt: { bsonType: 'date' } } },
   smsLog: { required: ['phone', 'kind', 'status', 'createdAt'], properties: { phone: text, kind: text, status: text } }

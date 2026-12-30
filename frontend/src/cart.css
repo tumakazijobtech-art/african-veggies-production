@@ -1,0 +1,1 @@
+.fly-veg { position: fixed; z-index: 2000; width: 56px; height: 56px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: center / cover no-repeat; pointer-events: none; will-change: transform, opacity; }

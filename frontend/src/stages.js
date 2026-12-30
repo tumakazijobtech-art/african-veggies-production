@@ -1,0 +1,1 @@
+export const STAGES = { 1: 'Try first', 2: 'Needs lab testing', 3: 'Research idea' };
