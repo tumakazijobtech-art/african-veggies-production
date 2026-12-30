@@ -85,7 +85,7 @@ export default function App() {
         </div>
       </div>
       {signingIn ? <Login key={page} mode={page} onDone={done} />
-        : page === 'dashboard' && staff ? <><Dashboard user={user} /><NewProducts user={user} /></>
+        : page === 'dashboard' && staff ? <><Dashboard user={user} />{user.role === 'admin' && <NewProducts user={user} />}</>
         : page === 'mine' ? (user ? <MyOrders /> : <Login key="login" mode="login" onDone={done} />)
         : page === 'trace' || page.startsWith('trace/') ? <Trace code={page.slice(6)} />
         : SOON[page] ? <main className="wrap" id="view"><h1>{SOON[page]}</h1><p>This page is coming soon.</p></main>

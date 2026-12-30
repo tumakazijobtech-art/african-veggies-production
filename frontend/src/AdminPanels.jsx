@@ -23,11 +23,15 @@ function PriceRow({ p, run }) {
 }
 
 // Stock on sale now, and how many people one bunch feeds.
-function ServesRow({ p, left, run }) {
+function ServesRow({ p, split, run }) {
+  // null while the stock figures are loading.
+  const left = split && split.reduce((n, [, qty]) => n + qty, 0);
   const [serves, setServes] = useState(p.serves ?? '');
   return (
     <tr><td>{p.name}</td>
-      <td>{left === null ? '…' : !left ? <strong>Sold out</strong> : left <= 5 ? <strong>Only {left} left</strong> : `${left} left`}</td>
+      <td>{left === null ? '…' : !left ? <strong>Sold out</strong> : left <= 5 ? <strong>Only {left} left</strong> : `${left} left`}
+        {split?.map(([name, qty]) => <div key={name}><small>{name}: {qty}</small></div>)}
+      </td>
       <td><input type="number" min="1" max="20" aria-label={`People one bunch of ${p.name} feeds`} value={serves} onChange={e => setServes(e.target.value)} /></td>
       <td><button type="button" onClick={() => run(() => api(`/admin/products/${p._id}/serves`, { serves }, 'PUT'))}>Save</button></td></tr>
   );
@@ -62,6 +66,13 @@ export default function AdminPanels() {
     return api('/admin/overview').then(setData).catch(e => setMessage(e.message));
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Stock changes when orders are paid or other people add batches, so it is checked again.
+  useEffect(() => {
+    const refresh = () => getCatalogue().then(d => setStock(d.stock)).catch(() => { /* keep the last figures */ });
+    const timer = setInterval(refresh, 30000);
+    addEventListener('focus', refresh);
+    return () => { clearInterval(timer); removeEventListener('focus', refresh); };
+  }, []);
   const run = async action => {
     setMessage('');
     try { await action(); setMessage('Saved'); await load(); } catch (e) { setMessage(e.message); }
@@ -99,7 +110,9 @@ export default function AdminPanels() {
       <h2>Stock and bunch size</h2>
       <Table heads={['Vegetable', 'In stock', 'One bunch feeds (people)', '']}>
         {products.map(v => <ServesRow key={v._id} p={v} run={run}
-          left={stock && stock.filter(x => x.productId === v._id && outlets.some(o => o._id === x.outletId)).reduce((n, x) => n + x.qty, 0)} />)}
+          split={stock && outlets.filter(o => o.active !== false)
+            .map(o => [o.name, stock.find(x => x.productId === v._id && x.outletId === o._id)?.qty ?? 0])
+            .filter(([, qty]) => qty > 0)} />)}
       </Table>
 
       <h2>Photos (up to 3 each)</h2>
