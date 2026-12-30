@@ -1,0 +1,21 @@
+/* The phrase keeps its own line, so the page does not jump when it changes. */
+.hero .food { display: block; min-height: 1.15em; color: #d8b263; perspective: 500px; }
+.food-word { display: inline-block; white-space: nowrap; }
+.food-letter {
+  display: inline-block;
+  transform-origin: 50% 100%;
+  animation:
+    food-in .6s cubic-bezier(.2, 1.6, .4, 1) calc(var(--n) * 30ms) both,
+    food-out .3s ease-in calc(2.2s + var(--n) * 15ms) forwards;
+}
+@keyframes food-in {
+  from { opacity: 0; transform: translateY(.7em) rotateX(-100deg); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes food-out {
+  to { opacity: 0; transform: translateY(-.6em) rotateX(90deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .food-letter { animation: none; }
+}
+.hero .hero-tagline { display: block; margin-top: 14px; font: 600 1.1rem Lora, Georgia, serif; color: #b9dca8; }

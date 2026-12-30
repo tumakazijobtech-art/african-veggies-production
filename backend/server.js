@@ -1,0 +1,44 @@
+import express from 'express';
+import cors from 'cors';
+import { db } from './db.js';
+import { auth } from './auth.js';
+
+const { FRONTEND_ORIGIN, PORT = 3000 } = process.env;
+if (!FRONTEND_ORIGIN) throw new Error('Set FRONTEND_ORIGIN');
+
+const app = express();
+// Comma-separated list, no trailing slashes.
+app.use(cors({ origin: FRONTEND_ORIGIN.split(',').map(s => s.trim()) }));
+
+// Render sits one proxy in front, so rate limits see the visitor's address.
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '10kb' }));
+app.use('/api/auth', auth);
+
+app.get('/health', async (req, res) => {
+  await db.command({ ping: 1 });
+  res.json({ ok: true });
+});
+
+app.get('/api/catalogue', async (req, res) => {
+  // Leaves are sold for up to 2 days after harvest (Nairobi date, YYYY-MM-DD).
+  const oldest = new Date(Date.now() - 2 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
+  const [products, outlets, stock] = await Promise.all([
+    db.collection('products').find({ active: true }, { projection: { wholesale: 0, active: 0 } }).sort({ name: 1 }).toArray(),
+    // Outlet phone is public: customers call it to confirm the location.
+    db.collection('outlets').find({ active: true }, { projection: { active: 0 } }).sort({ area: 1, name: 1 }).toArray(),
+    db.collection('batches').aggregate([
+      { $match: { left: { $gt: 0 }, harvested: { $gte: oldest } } },
+      { $group: { _id: { productId: '$productId', outletId: '$outletId' }, qty: { $sum: '$left' } } }
+    ]).toArray()
+  ]);
+  res.json({ products, outlets, stock: stock.map(s => ({ ...s._id, qty: s.qty })) });
+});
+
+app.use((req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'Something went wrong' });
+});
+
+app.listen(PORT, () => console.log(`API on ${PORT}`));

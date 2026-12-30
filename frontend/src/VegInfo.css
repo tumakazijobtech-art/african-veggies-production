@@ -1,0 +1,8 @@
+.veg-info { margin-top: 14px; text-align: left; }
+.veg-info p { margin: 0 0 12px; }
+.veg-info .veg-info-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.veg-info .veg-info-buttons button { padding: 9px 16px; border: 1px solid var(--c, #2f6b3a); border-radius: 16px 3px; background: transparent; color: var(--c, #2f6b3a); font-weight: 600; cursor: pointer; }
+.veg-info .veg-info-buttons button[aria-expanded="true"] { background: var(--c, #2f6b3a); color: #fff; }
+.veg-info ol { margin: 14px 0 0; padding-left: 20px; }
+.veg-info li { margin-bottom: 6px; }
+.veg-info .veg-info-more { margin: 14px 0 0; }

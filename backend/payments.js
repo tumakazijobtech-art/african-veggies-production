@@ -1,0 +1,144 @@
+import express from 'express';
+import crypto from 'node:crypto';
+import { db } from './db.js';
+
+const { PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET, PORT = 3000 } = process.env;
+
+// Each provider can start a payment and check it. Daraja is added here later.
+const PROVIDERS = {
+  paystack: {
+    ready: () => !!PAYSTACK_SECRET_KEY,
+    async start({ reference, amount, email }) {
+      const data = await paystack('/transaction/initialize', { method: 'POST', body: JSON.stringify({ email, amount: amount * 100, currency: 'KES', reference }) });
+      return { accessCode: data.access_code };
+    },
+    async paid(order) {
+      const data = await paystack(`/transaction/verify/${encodeURIComponent(order._id)}`);
+      return data.status === 'success' && data.currency === 'KES' && data.amount === order.amount * 100;
+    }
+  },
+  daraja: { ready: () => false } // not set up yet
+};
+
+async function paystack(path, options = {}) {
+  const res = await fetch(`https://api.paystack.co${path}`, { ...options, headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`, 'Content-Type': 'application/json' } });
+  const body = await res.json();
+  if (!res.ok || !body.status) throw new Error(`Paystack: ${body.message}`);
+  return body.data;
+}
+
+const activeProvider = async () => (await db.collection('settings').findOne({ _id: 'payments' }))?.provider ?? 'paystack';
+
+// Asks the existing /api/auth/me who is signed in, so there is one place that checks logins.
+const signedIn = async (req, res, next) => {
+  const reply = await fetch(`http://127.0.0.1:${PORT}/api/auth/me`, { headers: { authorization: req.get('authorization') ?? '' } });
+  if (!reply.ok) return res.status(401).json({ error: 'Please log in' });
+  req.user = (await reply.json()).user;
+  next();
+};
+const adminOnly = (req, res, next) => req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Admins only' });
+const userKey = user => String(user._id ?? user.id);
+
+// Takes paid vegetables out of stock, oldest harvest first. Returns false if there was not enough.
+async function takeStock(order) {
+  const oldest = new Date(Date.now() - 2 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
+  let enough = true;
+  for (const item of order.items) {
+    let wanted = item.qty;
+    const batches = await db.collection('batches').find({ productId: item.productId, outletId: order.outletId, left: { $gt: 0 }, harvested: { $gte: oldest } }).sort({ harvested: 1 }).toArray();
+    for (const batch of batches) {
+      if (!wanted) break;
+      const take = Math.min(wanted, batch.left);
+      const done = await db.collection('batches').updateOne({ _id: batch._id, left: { $gte: take } }, { $inc: { left: -take } });
+      if (done.modifiedCount) wanted -= take;
+    }
+    if (wanted) enough = false;
+  }
+  return enough;
+}
+
+// Marks an order paid once, however many times it is called.
+async function settle(order) {
+  if (order.status === 'paid') return true;
+  if (!await PROVIDERS[order.provider].paid(order)) return false;
+  const first = await db.collection('orders').updateOne({ _id: order._id, status: 'pending' }, { $set: { status: 'paid', paidAt: new Date() } });
+  if (first.modifiedCount && !await takeStock(order)) await db.collection('orders').updateOne({ _id: order._id }, { $set: { shortStock: true } });
+  return true;
+}
+
+export const payments = express.Router();
+
+payments.post('/pay/start', signedIn, async (req, res) => {
+  const { outletId, items, note = '', email = req.user.email } = req.body ?? {};
+  const bad = error => res.status(400).json({ error });
+  if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email)) return bad('Enter an email address for your receipt');
+
+  const [outlets, products] = await Promise.all([
+    db.collection('outlets').find({ active: true }).toArray(),
+    db.collection('products').find({ active: true }).toArray()
+  ]);
+  const outlet = outlets.find(o => String(o._id) === outletId);
+  if (!outlet) return bad('Choose a pickup outlet');
+
+  // The total comes from our own prices, never from the browser.
+  const lines = [];
+  for (const [id, qty] of Object.entries(items ?? {})) {
+    if (qty === 0) continue;
+    const product = products.find(p => String(p._id) === id);
+    if (!product || !Number.isInteger(qty) || qty < 1 || qty > 100) return bad('Check your cart and try again');
+    lines.push({ productId: product._id, name: product.name, price: product.price, qty });
+  }
+  if (!lines.length) return bad('Your cart is empty');
+
+  const name = await activeProvider();
+  if (!PROVIDERS[name]?.ready()) return res.status(503).json({ error: 'Payments are not available yet' });
+
+  const order = {
+    _id: `av-${crypto.randomUUID()}`, userId: userKey(req.user), outletId: outlet._id, items: lines,
+    note: String(note).slice(0, 300), amount: lines.reduce((sum, l) => sum + l.price * l.qty, 0),
+    provider: name, status: 'pending', createdAt: new Date()
+  };
+  await db.collection('orders').insertOne(order);
+  const started = await PROVIDERS[name].start({ reference: order._id, amount: order.amount, email });
+  res.json({ reference: order._id, amount: order.amount, provider: name, ...started });
+});
+
+payments.get('/pay/verify/:reference', signedIn, async (req, res) => {
+  const order = await db.collection('orders').findOne({ _id: req.params.reference, userId: userKey(req.user) });
+  if (!order) return res.status(404).json({ error: 'Order not found' });
+  res.json({ paid: await settle(order) });
+});
+
+const providerList = async () => ({ active: await activeProvider(), providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, ready: p.ready() })) });
+
+payments.get('/admin/payment-provider', signedIn, adminOnly, async (req, res) => res.json(await providerList()));
+
+payments.put('/admin/payment-provider', signedIn, adminOnly, async (req, res) => {
+  const name = req.body?.provider;
+  if (!Object.hasOwn(PROVIDERS, name ?? '') || !PROVIDERS[name].ready()) return res.status(400).json({ error: 'That provider is not set up yet' });
+  await db.collection('settings').updateOne({ _id: 'payments' }, { $set: { provider: name, changedBy: userKey(req.user), changedAt: new Date() } }, { upsert: true });
+  res.json(await providerList());
+});
+
+// Paystack calls this when a payment succeeds, even if the customer has closed the page.
+const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const hmac = (key, text) => crypto.createHmac('sha512', key).update(text).digest('hex');
+
+function fromPaystack(req) {
+  const raw = req.body.toString('utf8');
+  const classic = req.get('x-paystack-signature');
+  if (classic && PAYSTACK_SECRET_KEY) return same(classic, hmac(PAYSTACK_SECRET_KEY, raw));
+  const parts = (req.get('paystack-signature') ?? '').split(',').map(s => s.split('='));
+  const time = parts.find(p => p[0] === 't')?.[1];
+  if (!PAYSTACK_WEBHOOK_SECRET || !time || Math.abs(Date.now() / 1000 - time) > 300) return false;
+  const expected = hmac(PAYSTACK_WEBHOOK_SECRET, `${time}.${raw}`);
+  return parts.some(([k, v]) => k === 'v1' && same(v?.split(':')[1] ?? '', expected));
+}
+
+export const paystackWebhook = [express.raw({ type: 'application/json', limit: '100kb' }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !fromPaystack(req)) return res.sendStatus(401);
+  const reference = JSON.parse(req.body).data?.reference;
+  const order = reference && await db.collection('orders').findOne({ _id: reference });
+  if (order) await settle(order); // settle() checks with Paystack again before trusting it
+  res.sendStatus(200);
+}];
