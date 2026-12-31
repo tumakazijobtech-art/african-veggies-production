@@ -2,6 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, getCatalogue } from './api.js';
 import { outletPhoto } from './outletPhoto.js';
 import PaymentSwitch from './PaymentSwitch.jsx';
+import MinOrderSetting from './MinOrderSetting.jsx';
+import './AdminDashboard.css';
+
+const TABS = [['orders', 'Orders'], ['stock', 'Stock and prices'], ['outlets', 'Outlets'], ['money', 'Payments'], ['settings', 'Settings'], ['more', 'More']];
+const savedTab = () => { try { return sessionStorage.getItem('av-admin-tab') || 'orders'; } catch { return 'orders'; } };
 
 const money = n => `KSh ${(n ?? 0).toLocaleString('en-KE')}`;
 const values = e => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)); };
@@ -57,30 +62,32 @@ function PhotoRow({ p, run }) {
   );
 }
 
-export default function AdminPanels() {
+export default function AdminPanels({ refresh, orders: orderCards, outletForms, more }) {
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [stock, setStock] = useState(null);
+  const [tab, setTab] = useState(savedTab);
+  const open = id => { setTab(id); try { sessionStorage.setItem('av-admin-tab', id); } catch { /* storage blocked */ } };
   const load = useCallback(() => {
     getCatalogue().then(d => setStock(d.stock)).catch(() => setStock(null));
     return api('/admin/overview').then(setData).catch(e => setMessage(e.message));
   }, []);
-  useEffect(() => { load(); }, [load]);
+  // Loads again after any change made on the dashboard.
+  useEffect(() => { load(); }, [load, refresh]);
   // Stock changes when orders are paid or other people add batches, so it is checked again.
   useEffect(() => {
-    const refresh = () => getCatalogue().then(d => setStock(d.stock)).catch(() => { /* keep the last figures */ });
-    const timer = setInterval(refresh, 30000);
-    addEventListener('focus', refresh);
-    return () => { clearInterval(timer); removeEventListener('focus', refresh); };
-  }, []);
+    const again = () => getCatalogue().then(d => setStock(d.stock)).catch(() => { /* keep the last figures */ });
+    const timer = setInterval(() => { again(); load(); }, 30000);
+    addEventListener('focus', again);
+    return () => { clearInterval(timer); removeEventListener('focus', again); };
+  }, [load]);
   const run = async action => {
     setMessage('');
     try { await action(); setMessage('Saved'); await load(); } catch (e) { setMessage(e.message); }
   };
-  if (!data) return <p role="status">{message || 'Loading figures.'}</p>;
 
   // Empty defaults, so a list the server does not send cannot blank the page.
-  const { stats: s = {}, payments = [], products = [], outlets = [], orders = [], farmers = [] } = data;
+  const { stats: s = {}, payments = [], products = [], outlets = [], orders = [], farmers = [], lowStock = [] } = data ?? {};
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
   const payOut = p => {
     const reference = prompt(`You owe ${p.name} ${money(p.due)}. Send it first, then enter the M-Pesa or bank reference.`);
@@ -88,36 +95,35 @@ export default function AdminPanels() {
   };
   return (
     <>
-      {message && <p role="status">{message}</p>}
+      {message && <p className="dash-msg" role="status">{message}</p>}
+      {!data && <p role="status">Loading figures.</p>}
       <div className="admin-stats">
         {[[s.orders, 'Orders'], [money(s.sales), 'Website sales'], [money(s.outletShare), 'Outlet share (wholesale)'], [money(s.margin), 'Platform margin'],
           [s.collected, 'Collected'], [s.customers, 'Customers'], [s.items, 'Items sold']].map(([n, label]) => <div className="card" key={label}><h3>{n}</h3>{label}</div>)}
       </div>
 
-      <PaymentSwitch />
+      {lowStock.length > 0 && (
+        <section className="dash-low" role="alert">
+          <h2>Low stock</h2>
+          <ul>{lowStock.map(o => <li key={o.outletId}><strong>{o.outlet}</strong>: {o.items.map(i => i.left ? `${i.name} (${i.left} left)` : `${i.name} (sold out)`).join(', ')}</li>)}</ul>
+          <button type="button" onClick={() => open('stock')}>Add stock</button>
+        </section>
+      )}
 
-      <h2>Outlet payments</h2>
-      <Table heads={['Outlet', 'Awaiting collection', 'Due now', 'Paid', '']}>
-        {payments.map(p => <tr key={p.outletId}><td>{p.name}</td><td>{money(p.awaiting)}</td><td>{money(p.due)}</td><td>{money(p.paid)}</td>
-          <td>{p.due > 0 && <button type="button" onClick={() => payOut(p)}>Mark as paid</button>}</td></tr>)}
+      <div className="dash-tabs" role="group" aria-label="Dashboard sections">
+        {TABS.map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => open(id)}>{label}</button>)}
+      </div>
+
+      <div hidden={tab !== 'orders'}>
+      {orderCards}
+      <h2>All orders</h2>
+      <Table heads={['Order', 'Customer', 'Outlet', 'Pickup', 'Total', 'Status']}>
+        {orders.map(o => <tr key={o.id}><td>{o.id.slice(-6)}</td><td>{o.customer}</td><td>{o.outlet}</td>
+          <td>{o.pickupAt ? new Date(o.pickupAt).toLocaleString('en-KE') : ''}</td><td>{money(o.total)}</td><td>{o.status}</td></tr>)}
+        {!orders.length && <tr><td colSpan="6">No orders yet.</td></tr>}
       </Table>
-
-      <h2>Prices (KSh)</h2>
-      <Table heads={['Vegetable', 'Wholesale', 'Website', 'Margin', 'On sale', '']}>
-        {products.map(p => <PriceRow key={p._id} p={p} run={run} />)}
-      </Table>
-
-      <h2>Stock and bunch size</h2>
-      <Table heads={['Vegetable', 'In stock', 'One bunch feeds (people)', '']}>
-        {products.map(v => <ServesRow key={v._id} p={v} run={run}
-          split={stock && outlets.filter(o => o.active !== false)
-            .map(o => [o.name, stock.find(x => x.productId === v._id && x.outletId === o._id)?.qty ?? 0])
-            .filter(([, qty]) => qty > 0)} />)}
-      </Table>
-
-      <h2>Photos (up to 3 each)</h2>
-      <div className="card">{products.map(p => <PhotoRow key={p._id} p={p} run={run} />)}</div>
-
+      </div>
+      <div hidden={tab !== 'stock'}>
       <h2>Add stock for a farmer</h2>
       <form className="card admin-grid" onSubmit={e => { const v = values(e); run(() => api('/admin/stock', v)); }}>
         <label>Farmer<select name="farmerId"><option value="">Not registered</option>{farmers.map(x => <option key={x._id} value={x._id}>{x.name}</option>)}</select></label>
@@ -132,14 +138,22 @@ export default function AdminPanels() {
         <Pick label="Transport" name="transport" options={[['Covered crates, van'], ['Covered crates, motorbike'], ['Cool box, matatu parcel']]} />
         <button>Add stock</button>
       </form>
-
-      <h2>All orders</h2>
-      <Table heads={['Order', 'Customer', 'Outlet', 'Pickup', 'Total', 'Status']}>
-        {orders.map(o => <tr key={o.id}><td>{o.id.slice(-6)}</td><td>{o.customer}</td><td>{o.outlet}</td>
-          <td>{o.pickupAt ? new Date(o.pickupAt).toLocaleString('en-KE') : ''}</td><td>{money(o.total)}</td><td>{o.status}</td></tr>)}
-        {!orders.length && <tr><td colSpan="6">No orders yet.</td></tr>}
+      <h2>Stock and bunch size</h2>
+      <Table heads={['Vegetable', 'In stock', 'One bunch feeds (people)', '']}>
+        {products.map(v => <ServesRow key={v._id} p={v} run={run}
+          split={stock && outlets.filter(o => o.active !== false)
+            .map(o => [o.name, stock.find(x => x.productId === v._id && x.outletId === o._id)?.qty ?? 0])
+            .filter(([, qty]) => qty > 0)} />)}
       </Table>
-
+      <h2>Prices (KSh)</h2>
+      <Table heads={['Vegetable', 'Wholesale', 'Website', 'Margin', 'On sale', '']}>
+        {products.map(p => <PriceRow key={p._id} p={p} run={run} />)}
+      </Table>
+      <h2>Photos (up to 3 each)</h2>
+      <div className="card">{products.map(p => <PhotoRow key={p._id} p={p} run={run} />)}</div>
+      </div>
+      <div hidden={tab !== 'outlets'}>
+      {outletForms}
       <h2>Pickup point pictures</h2>
       <div className="card">
         {outlets.map(o => (
@@ -151,11 +165,25 @@ export default function AdminPanels() {
           </form>
         ))}
       </div>
-
       <h2>Pickup point areas</h2>
       <div className="card admin-grid">
         {outlets.map(o => <label key={o._id}>{o.name}<input defaultValue={o.area}
           onBlur={e => { const area = e.target.value.trim(); if (area !== o.area) run(() => api(`/admin/outlets/${o._id}/area`, { area }, 'PUT')); }} /></label>)}
+      </div>
+      </div>
+      <div hidden={tab !== 'money'}>
+      <h2>Outlet payments</h2>
+      <Table heads={['Outlet', 'Awaiting collection', 'Due now', 'Paid', '']}>
+        {payments.map(p => <tr key={p.outletId}><td>{p.name}</td><td>{money(p.awaiting)}</td><td>{money(p.due)}</td><td>{money(p.paid)}</td>
+          <td>{p.due > 0 && <button type="button" onClick={() => payOut(p)}>Mark as paid</button>}</td></tr>)}
+      </Table>
+      </div>
+      <div hidden={tab !== 'settings'}>
+      <MinOrderSetting />
+      <PaymentSwitch />
+      </div>
+      <div hidden={tab !== 'more'}>
+      {more}
       </div>
     </>
   );

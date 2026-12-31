@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { db, client } from './db.js';
 import { requireRole } from './auth.js';
 import { stockSms } from './welcome.js';
+import { lowStock, checkLowStock } from './lowstock.js';
 
 export const admin = Router();
 const only = requireRole('admin');
@@ -26,6 +27,7 @@ admin.get('/admin/overview', only, async (req, res) => {
   const sales = sum(orders, o => o.total), outletShare = sum(orders, o => share(o, products));
   const users = await col('users').find({ _id: { $in: orders.slice(0, 100).map(o => o.userId) } }).toArray();
   res.json({
+    lowStock: await lowStock(),
     stats: { orders: orders.length, sales, outletShare, margin: sales - outletShare, customers,
       collected: orders.filter(o => o.status === 'collected').length, items: sum(orders, o => sum(o.items, i => i.qty)) },
     payments: outlets.map(outlet => {
@@ -94,6 +96,7 @@ admin.post('/admin/stock', only, async (req, res) => {
   if (b.farmerId) await col('submissions').insertOne({ _id: randomUUID(), farmerId: clean(b.farmerId), productId, outletId, farmName, harvested,
     quantity: count * quantity, status: 'approved', addedBy: req.user._id, createdAt: new Date() });
   if (b.farmerId) stockSms(clean(b.farmerId), productId, count * quantity, 'added');
+  await checkLowStock(); // notes what has been restocked
   res.json({ ok: true });
 });
 

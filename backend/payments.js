@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { db } from './db.js';
 import { notify } from './notify.js';
 import { requireUser, requireRole } from './auth.js';
+import { checkLowStock } from './lowstock.js';
 
 const { PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET } = process.env;
 
@@ -33,6 +34,9 @@ const activeProvider = async () => (await db.collection('settings').findOne({ _i
 
 const adminOnly = requireRole('admin');
 
+// Smallest order allowed, in whole shillings. 0 means there is no minimum.
+const minOrder = async () => (await db.collection('settings').findOne({ _id: 'orders' }))?.minOrder ?? 0;
+
 // Takes paid vegetables out of stock, oldest harvest first. Returns false if there was not enough.
 async function takeStock(order) {
   const oldest = new Date(Date.now() - 2 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
@@ -61,7 +65,7 @@ async function settle(order) {
   if (!await PROVIDERS[order.provider].paid(order)) return false;
   const first = await db.collection('orders').updateOne({ _id: order._id, status: 'pending_payment' }, { $set: { status: 'paid', paidAt: new Date() } });
   if (first.modifiedCount && !await takeStock(order)) await db.collection('orders').updateOne({ _id: order._id }, { $set: { shortStock: true } });
-  if (first.modifiedCount) notify(order._id, 'paid');
+  if (first.modifiedCount) { notify(order._id, 'paid'); checkLowStock(); }
   return true;
 }
 
@@ -92,6 +96,10 @@ payments.post('/pay/start', requireUser, async (req, res) => {
   }
   if (!lines.length) return bad('Your cart is empty');
 
+  const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+  const minimum = await minOrder();
+  if (total < minimum) return bad(`The minimum order is KSh ${minimum}. Add KSh ${minimum - total} more.`);
+
   // Outlet hours are whole hours, Nairobi time (UTC+3).
   if (pickup) {
     const hour = new Date(pickup.getTime() + 3 * 36e5).getUTCHours();
@@ -111,7 +119,7 @@ payments.post('/pay/start', requireUser, async (req, res) => {
 
   const order = {
     _id: `av-${crypto.randomUUID()}`, userId: req.user._id, outletId: String(outlet._id), items: lines,
-    note: String(note).slice(0, 300), total: lines.reduce((sum, l) => sum + l.price * l.qty, 0),
+    note: String(note).slice(0, 300), total,
     pickupCode: String(crypto.randomInt(100000, 1000000)), ...(pickup && { pickupAt: pickup }),
     provider: name, status: 'pending_payment', createdAt: new Date()
   };
@@ -136,6 +144,16 @@ payments.put('/admin/payment-provider', adminOnly, async (req, res) => {
   if (!Object.hasOwn(PROVIDERS, name ?? '') || !PROVIDERS[name].ready()) return res.status(400).json({ error: 'That provider is not set up yet' });
   await db.collection('settings').updateOne({ _id: 'payments' }, { $set: { provider: name, changedBy: req.user._id, changedAt: new Date() } }, { upsert: true });
   res.json(await providerList());
+});
+
+// Public, so the order page can show it before anyone logs in.
+payments.get('/min-order', async (req, res) => res.json({ amount: await minOrder() }));
+
+payments.put('/admin/min-order', adminOnly, async (req, res) => {
+  const amount = req.body?.amount;
+  if (!Number.isInteger(amount) || amount < 0 || amount > 10000) return res.status(400).json({ error: 'Enter whole shillings from 0 to 10000' });
+  await db.collection('settings').updateOne({ _id: 'orders' }, { $set: { minOrder: amount, changedBy: req.user._id, changedAt: new Date() } }, { upsert: true });
+  res.json({ amount });
 });
 
 // Paystack calls this when a payment succeeds, even if the customer has closed the page.

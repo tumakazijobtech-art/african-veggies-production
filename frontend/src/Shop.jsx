@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getCatalogue } from './api.js';
+import { api, getCatalogue } from './api.js';
 import { batchCode } from './batchCode.js';
 import Slider from './Slider.jsx';
 import { VEG } from './vegContent.js';
@@ -10,6 +10,7 @@ import './cart.css';
 import PickupPicker from './PickupPicker.jsx';
 import PickupDetails from './PickupDetails.jsx';
 import StepBar from './StepBar.jsx';
+import Receipt, { loadReceipt, saveReceipt } from './Receipt.jsx';
 import FavouritePrompt from './FavouritePrompt.jsx';
 import { hasItems, savedOrder as saved } from './order.js';
 import { outletPhoto } from './outletPhoto.js';
@@ -45,6 +46,7 @@ const CHEER_STYLE = {
 export default function Shop() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [minOrder, setMinOrder] = useState(0); // set by the admin; 0 = none
   const [outletId, setOutletId] = useState(() => saved().outletId ?? '');
   const [basket, setBasket] = useState(() => saved().basket ?? {}); // productId -> quantity
   const [note, setNote] = useState(() => saved().note ?? '');
@@ -66,8 +68,7 @@ export default function Shop() {
   const [open, setOpen] = useState(false);
   const product = useRef(null);
   const details = useRef(null);
-  // The last paid order code, kept on this device.
-  const [code, setCode] = useState(() => { try { return localStorage.getItem('av-last-code') ?? ''; } catch { return ''; } });
+  const [receipt, setReceipt] = useState(loadReceipt); // the order just paid for
   const [cheer, setCheer] = useState(null);
   const cheers = useRef(0);
   useEffect(() => {
@@ -95,6 +96,8 @@ export default function Shop() {
 
   const load = useCallback(() => {
     setFailed(false);
+    // If this fails, the server still checks the minimum before payment.
+    api('/min-order').then(d => setMinOrder(d.amount ?? 0)).catch(() => {});
     // Sukuma wiki is not offered, so it is filtered out.
     getCatalogue()
       .then(d => setData({ ...d, products: d.products.filter(v => !/sukuma/i.test(`${v._id} ${v.name}`)) }))
@@ -118,6 +121,9 @@ export default function Shop() {
   };
   const change = (id, n) => setBasket(b => ({ ...b, [id]: Math.max(0, (b[id] ?? 0) + n) }));
   const total = data?.products.reduce((sum, p) => sum + p.price * (basket[p._id] ?? 0), 0) ?? 0;
+
+  // How much more the cart needs. Waits for prices, so a saved step is not lost while loading.
+  const short = data ? Math.max(0, minOrder - total) : 0;
 
   // Outlets with the whole cart come first, then the closest matches.
   const checks = Object.fromEntries((data?.outlets ?? []).map(o => [o._id, checkOutlet(data.stock, o._id, basket)]));
@@ -191,7 +197,7 @@ export default function Shop() {
   let signedIn = false;
   try { signedIn = !!localStorage.getItem('av-token'); } catch { /* storage blocked */ }
   // Payment is only offered when the chosen outlet has the whole cart.
-  const current = signedIn && count ? (step === 4 && !check?.full ? 3 : step) : 1;
+  const current = signedIn && count && !short ? (step === 4 && !check?.full ? 3 : step) : 1;
   const show = n => { setStep(n); setOpen(false); setStatus('');
     if (n === 1) setFavAnswer('');
     if (n > 1 && hasItems()) window.dispatchEvent(new Event('av-collapse-hero'));
@@ -226,9 +232,9 @@ export default function Shop() {
     try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step: 3 })); } catch { /* storage blocked */ }
     location.hash = 'login';
   };
-  const rememberCode = value => {
-    setCode(value);
-    try { localStorage.setItem('av-last-code', value); } catch { /* storage blocked */ }
+  const closeReceipt = () => {
+    saveReceipt(null); setReceipt(null);
+    window.dispatchEvent(new Event('av-show-hero'));
   };
   const pay = async e => {
     e.preventDefault();
@@ -237,10 +243,15 @@ export default function Shop() {
       const items = Object.fromEntries(Object.entries(basket).filter(([, q]) => q > 0));
       const result = await payForOrder({ outletId: outlet._id, items, note, email: PAYMENT_EMAIL, pickupAt: new Date(`${slot}:00+03:00`).toISOString() });
       if (result.paid) {
+        // Taken before the cart is emptied.
+        const paid = {
+          code: result.pickupCode, number: result.reference?.slice(-6), paidAt: Date.now(),
+          items: data.products.filter(v => items[v._id]).map(v => ({ name: v.name, qty: items[v._id], price: v.price })),
+          total, outlet: outlet.name, location: outlet.location, phone: outlet.phone,
+          pickupAt: new Date(`${slot}:00+03:00`).toISOString()
+        };
+        saveReceipt(paid); setReceipt(paid);
         setBasket({}); setNote(''); setStep(1); setFavAnswer('');
-        rememberCode(result.pickupCode);
-        // The order is finished, so the hero returns. The page stays at the order code.
-        window.dispatchEvent(new Event('av-show-hero'));
         requestAnimationFrame(() => scrollTo(document.getElementById('view')));
         load();
       } else setStatus(result.cancelled ? 'Payment cancelled. Your cart is saved.' : 'Payment is not confirmed yet. Check My orders shortly.');
@@ -254,26 +265,24 @@ export default function Shop() {
   const day = value => new Date(value).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const photo = item => <img src={item.photos?.[0] ?? `/images/${GALLERY[item._id]?.[0]}`} alt={item.name} />;
 
+  if (receipt) return (
+    <main className="wrap" id="view">
+      <Receipt receipt={receipt} onDone={closeReceipt} onOrders={() => { closeReceipt(); location.hash = 'mine'; }} />
+    </main>
+  );
+
   // The payment step is short, so it is made screen-high to let it reach the top.
   return (
     <main className="wrap" id="view" style={{ scrollMarginTop: 80, minHeight: current === 4 ? '100svh' : undefined }}>
       {failed && <p role="alert">We could not load the vegetables. <button onClick={load}>Try again</button></p>}
       {!data && !failed && <p role="status">Loading vegetables. This can take a minute.</p>}
-      {code && current === 1 && (
-        <div className="card receipt" role="status">
-          Payment received. Your order code is
-          <strong>{code}</strong>
-          <button type="button" onClick={() => navigator.clipboard?.writeText(code)}>Copy code</button>{' '}
-          <button type="button" onClick={() => rememberCode('')}>Dismiss</button>
-        </div>
-      )}
       {p && (
         <>
           <ol className="order-steps" aria-label="Order steps">
             {STEPS.map((step, i) => <li key={step} aria-current={i + 1 === current ? 'step' : undefined}><span>{i + 1 < current ? '✓' : i + 1}</span>{step}</li>)}
           </ol>
           {current === 1 && (<>
-          <h1>What would you like & how much?</h1>
+          <h1>What would you like, and how much?</h1>
           {!outlet && <p className="muted">No pickup points are open yet. Please check back soon.</p>}
           <label className="search">Search vegetables
             <input type="search" value={search} placeholder="e.g. terere, spider plant" onChange={e => setSearch(e.target.value)} />
@@ -350,7 +359,8 @@ export default function Shop() {
           <label className="instructions">Special instructions (optional)
             <textarea rows="3" maxLength="300" value={note} placeholder="e.g. Young tender leaves, please" onChange={e => setNote(e.target.value)} />
           </label>
-          <button type="button" className="next-step" disabled={!count || !outlet} onClick={next}>{signedIn ? 'Next: pickup' : 'Next: sign up or log in'}</button>
+          {short > 0 && <p role="status">{count ? <>Add <strong>KSh {short.toLocaleString('en-KE')}</strong> more to continue. </> : null}The minimum order is KSh {minOrder.toLocaleString('en-KE')}.</p>}
+          <button type="button" className="next-step" disabled={!count || !outlet || short > 0} onClick={next}>{signedIn ? 'Next: pickup' : 'Next: sign up or log in'}</button>
           </>)}
           {current === 3 && outlet && (<>
             {favReady && !favAnswer && (
@@ -397,7 +407,8 @@ export default function Shop() {
               <section className="cartpanel" aria-label="Your cart">
                 <h3>Your cart</h3>
                 {count ? <ul>{data.products.filter(v => basket[v._id]).map(v => <li key={v._id}><span>{v.name}</span>{stepper(v)}</li>)}</ul> : <p className="muted">Nothing yet. Tap + on a vegetable.</p>}
-                {count > 0 && <button type="button" onClick={next}>Next</button>}
+                {count > 0 && short > 0 && <p className="muted">Add KSh {short.toLocaleString('en-KE')} more to continue.</p>}
+                {count > 0 && <button type="button" disabled={short > 0} onClick={next}>Next</button>}
               </section>
             )}
             <button type="button" className="cartbtn" aria-expanded={open} onClick={() => setOpen(!open)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.2" /><circle cx="9" cy="19.5" r="1.3" /><circle cx="17" cy="19.5" r="1.3" /></svg> <span>{count} · KSh {total.toLocaleString('en-KE')}</span></button>
