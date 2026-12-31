@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import './PickupDetails.css';
 
-export default function PickupDetails({ outlet, photo, slots, selected, formatDay, disabled, onPickTime, onBack, summary }) {
+export default function PickupDetails({ outlet, photo, slots, selected, formatDay, disabled, onPickTime }) {
   const days = [...new Set(slots.map(s => s.slice(0, 10)))];
   const [chosenDay, setDay] = useState(selected.slice(0, 10));
   const day = days.includes(chosenDay) ? chosenDay : days[0];
@@ -28,10 +28,6 @@ export default function PickupDetails({ outlet, photo, slots, selected, formatDa
             </div>
           </>
         ) : <p role="status">No pickup times left here. Choose another pickup point.</p>}
-        <div className="pd-foot">
-          <button type="button" onClick={onBack}>Back</button>
-          <span>{summary}</span>
-        </div>
       </div>
     </div>
   );

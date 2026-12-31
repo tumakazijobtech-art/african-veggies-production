@@ -1,4 +1,6 @@
 'use strict';
+import pickMusic from './ownMusic.js';
+
 /* Each mood loops through its own songs.
    Put the files in public/music/ and list them under a mood.
    A mood with no songs stays quiet, so the swoosh plays instead. */
@@ -14,13 +16,13 @@ export default function mountMusic(nav) {
   const events = new AbortController();
   const player = new Audio();
   player.volume = .25;
-  let songs = PLAYLISTS.sad, index = 0, on = false;
+  let songs = PLAYLISTS.sad, index = 0, on = false, own = [];
 
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'music';
   const label = () => {
-    button.textContent = on ? '♫ Music on' : '♫ Music off';
+    button.textContent = on ? 'Music on' : 'Music off';
     document.documentElement.dataset.music = on ? 'on' : 'off'; // swoosh.js reads this
   };
   label();
@@ -43,6 +45,22 @@ export default function mountMusic(nav) {
   button.onclick = () => set(!on);
   nav.append(button);
 
+  const choose = document.createElement('button');
+  choose.type = 'button';
+  choose.className = 'music-own';
+  choose.textContent = 'Use my music';
+  choose.onclick = () => pickMusic();
+  nav.append(choose);
+
+  // The visitor's own files, kept only until the page is closed or reloaded.
+  const forget = () => own.forEach(url => URL.revokeObjectURL(url));
+  window.addEventListener('av-own-music', e => {
+    forget();
+    own = e.detail.map(file => URL.createObjectURL(file));
+    songs = own; load(0); set(true);
+    choose.textContent = 'Change my music';
+  }, { signal: events.signal });
+
   // Sent by MoodGate.jsx when the visitor picks a mood.
   window.addEventListener('av-mood', e => {
     const list = PLAYLISTS[e.detail];
@@ -55,5 +73,5 @@ export default function mountMusic(nav) {
   const watcher = new MutationObserver(update); // pauses while the video is open
   watcher.observe(document.body, { childList: true, subtree: true });
 
-  return () => { events.abort(); watcher.disconnect(); player.pause(); button.remove(); delete document.documentElement.dataset.music; };
+  return () => { events.abort(); watcher.disconnect(); player.pause(); forget(); button.remove(); choose.remove(); delete document.documentElement.dataset.music; };
 }

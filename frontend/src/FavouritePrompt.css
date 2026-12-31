@@ -1,0 +1,6 @@
+.favprompt { box-sizing: border-box; width: min(360px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 16px; background: #fff; color: #4a1d3d; text-align: center; box-shadow: 0 16px 40px #0004; }
+.favprompt::backdrop { background: #0008; }
+.favprompt h2 { margin: 0 0 6px; font-size: 1.25rem; }
+.favprompt button { display: block; width: 100%; min-height: 46px; margin: 10px 0 0; border: 2px solid #4a1d3d; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; }
+.favprompt .favprompt-yes { background: #4a1d3d; color: #fff; }
+.favprompt .favprompt-no { background: #fff; color: #4a1d3d; }

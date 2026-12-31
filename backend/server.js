@@ -13,9 +13,11 @@ import { payments, paystackWebhook } from './payments.js';
 const { FRONTEND_ORIGIN, PORT = 3000 } = process.env;
 if (!FRONTEND_ORIGIN) throw new Error('Set FRONTEND_ORIGIN');
 
+// Comma-separated list. Spaces and trailing slashes are removed.
+const origins = FRONTEND_ORIGIN.split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
+
 const app = express();
-// Comma-separated list, no trailing slashes.
-app.use(cors({ origin: FRONTEND_ORIGIN.split(',').map(s => s.trim()) }));
+app.use(cors({ origin: origins }));
 
 // Render sits one proxy in front, so rate limits see the visitor's address.
 app.set('trust proxy', 1);
@@ -55,8 +57,11 @@ app.get('/api/catalogue', async (req, res) => {
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ error: 'Something went wrong' });
+  if (res.headersSent) return next(err);
+  // Keep client errors (bad JSON, body too large) as 4xx instead of 500.
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  console.error(status === 500 ? err : err.message);
+  res.status(status).json({ error: status === 500 ? 'Something went wrong' : 'Invalid request' });
 });
 
 app.listen(PORT, () => console.log(`API on ${PORT}`));

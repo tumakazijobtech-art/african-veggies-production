@@ -1,0 +1,17 @@
+/* Glass panel on the green hero */
+section.hero .hero-about-content {
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .28) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, .18);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* Sticky bar and favourite pop-up */
+div.stepbar,
+dialog.favprompt {
+  background: rgba(255, 255, 255, .72);
+  border: 1px solid rgba(255, 255, 255, .6);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}

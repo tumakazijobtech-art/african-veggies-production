@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
+import StepBar from './StepBar.jsx';
+import { savedOrder } from './order.js';
 
 export default function Login({ mode, onDone }) {
   const login = mode === 'login', signup = mode === 'signup';
@@ -24,6 +26,12 @@ export default function Login({ mode, onDone }) {
     setBusy(false);
   }
 
+  // Back to the vegetables. The cart is kept.
+  const back = () => {
+    try { sessionStorage.setItem('av-order', JSON.stringify({ ...savedOrder(), step: 1 })); } catch { /* storage blocked */ }
+    location.hash = 'order';
+  };
+
   return (
     <main className="wrap" id="view"><div className="card narrow auth">
       <h1>{login ? 'Log in' : signup ? 'Sign up' : 'Forgot password'}</h1>
@@ -44,6 +52,8 @@ export default function Login({ mode, onDone }) {
       </form>
       {login && <p><a href="#reset">Forgot password?</a></p>}
       <p>{!login ? <>Already have an account? <a href="#login">Log in</a></> : <>New here? <a href="#signup">Sign up</a></>}</p>
-    </div></main>
+    </div>
+    <StepBar onBack={back} />
+    </main>
   );
 }

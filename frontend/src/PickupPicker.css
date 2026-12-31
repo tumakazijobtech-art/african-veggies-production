@@ -1,10 +1,10 @@
 .area-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.area-chip { padding: 8px 16px; border: 1px solid #173d2e; border-radius: 999px; background: #fff; color: #173d2e; font: inherit; font-weight: 700; cursor: pointer; }
-.area-chip[aria-pressed="true"] { background: #173d2e; color: #fff; }
+.area-chip { padding: 8px 16px; border: 1px solid #4a1d3d; border-radius: 999px; background: #fff; color: #4a1d3d; font: inherit; font-weight: 700; cursor: pointer; }
+.area-chip[aria-pressed="true"] { background: #4a1d3d; color: #fff; }
 .pickup-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .pickup-card { position: relative; border: 2px solid transparent; border-radius: 22px 4px; background: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.06); }
-.pickup-card.on { border-color: #173d2e; }
-.pickup-card .pickup-choose { display: block; width: 100%; padding: 8px; border: 0; border-radius: inherit; background: none; color: #173d2e; font: inherit; text-align: left; cursor: pointer; }
+.pickup-card.on { border-color: #4a1d3d; }
+.pickup-card .pickup-choose { display: block; width: 100%; padding: 8px; border: 0; border-radius: inherit; background: none; color: #4a1d3d; font: inherit; text-align: left; cursor: pointer; }
 .pickup-choose img, .pickup-blank { display: grid; place-items: center; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 16px 3px; background: #edf2ee; margin-bottom: 6px; }
 .pickup-choose strong, .pickup-choose small { display: block; }
 .pickup-card .heart { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; min-width: 0; padding: 0; border: 0; border-radius: 50%; background: #fff; color: #a12d5a; font-size: 1.3rem; cursor: pointer; }

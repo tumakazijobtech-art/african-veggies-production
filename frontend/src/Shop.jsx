@@ -9,6 +9,9 @@ import './Availability.css';
 import './cart.css';
 import PickupPicker from './PickupPicker.jsx';
 import PickupDetails from './PickupDetails.jsx';
+import StepBar from './StepBar.jsx';
+import FavouritePrompt from './FavouritePrompt.jsx';
+import { hasItems, savedOrder as saved } from './order.js';
 import { outletPhoto } from './outletPhoto.js';
 import { payForOrder } from './pay.js';
 import { checkOutlet, mostAnywhere, qtyAt } from './stockCheck.js';
@@ -24,7 +27,6 @@ const COLOURS = { managu: '#2f6b3a', terere: '#8a3b5c', saget: '#6b8f23', kunde:
 
 const STEPS = ['Vegetables', 'Sign in', 'Pickup', 'Pay'];
 // The order is kept while the visitor is away on the sign-in page.
-const saved = () => { try { return JSON.parse(sessionStorage.getItem('av-order')) ?? {}; } catch { return {}; } };
 
 // Customers are not asked for an email, but Paystack needs one to start a payment.
 const PAYMENT_EMAIL = 'pandorasboxafrica@gmail.com';
@@ -36,7 +38,7 @@ const CHEERS = ['Great choice!', 'Nice one, comrade!', 'Your plate just got gree
 const CHEER_STYLE = {
   all: 'initial', position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 2147483000,
   width: 'max-content', maxWidth: 'calc(100vw - 32px)', padding: '6px 14px', borderRadius: 999,
-  background: '#173d2e', color: '#fff', font: '600 14px/1.4 system-ui, sans-serif', textAlign: 'center',
+  background: '#4a1d3d', color: '#fff', font: '600 14px/1.4 system-ui, sans-serif', textAlign: 'center',
   boxShadow: '0 3px 10px rgba(0,0,0,.2)', pointerEvents: 'none'
 };
 
@@ -50,7 +52,10 @@ export default function Shop() {
   const [pickup, setPickup] = useState(() => saved().pickup ?? '');
   // The favourite is remembered on this device.
   const [favourite, setFavourite] = useState(() => { try { return localStorage.getItem('av-favourite') ?? ''; } catch { return ''; } });
+  // '' = not asked yet on this order, 'yes' = collecting at the favourite, 'no' = show the list.
+  const [favAnswer, setFavAnswer] = useState(() => saved().favAnswer ?? '');
   const toggleFavourite = id => {
+    setFavAnswer('no'); // no pop-up while they are still choosing from the list
     const value = favourite === id ? '' : id;
     setFavourite(value);
     try { localStorage.setItem('av-favourite', value); } catch { /* storage blocked */ }
@@ -97,8 +102,8 @@ export default function Shop() {
   }, []);
   useEffect(load, [load]);
   useEffect(() => {
-    try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step, pickup })); } catch { /* storage blocked */ }
-  }, [outletId, basket, note, step, pickup]);
+    try { sessionStorage.setItem('av-order', JSON.stringify({ outletId, basket, note, step, pickup, favAnswer })); } catch { /* storage blocked */ }
+  }, [outletId, basket, note, step, pickup, favAnswer]);
 
   // Before pickup, a vegetable is available if any outlet has it.
   const stock = id => mostAnywhere(data.stock, id);
@@ -124,6 +129,9 @@ export default function Shop() {
   const productName = id => data.products.find(v => v._id === id)?.name ?? id;
   const shortText = short => short.map(l => l.has ? `only ${l.has} of your ${l.wanted} ${productName(l.productId)}` : `no ${productName(l.productId)}`).join(', ');
   const availability = o => ({ full: checks[o._id].full, text: checks[o._id].full ? '✅ Has everything' : `⚠️ Has ${shortText(checks[o._id].short)}` });
+  const favOutlet = data?.outlets.find(o => o._id === favourite);
+  const favReady = !!favOutlet && checks[favOutlet._id].full;
+  const atFavourite = favAnswer === 'yes' && favReady && outlet?._id === favourite;
   // Cuts the cart down only when the visitor asks for it.
   const takeAvailable = () => {
     setOutletId(outlet._id);
@@ -184,11 +192,33 @@ export default function Shop() {
   try { signedIn = !!localStorage.getItem('av-token'); } catch { /* storage blocked */ }
   // Payment is only offered when the chosen outlet has the whole cart.
   const current = signedIn && count ? (step === 4 && !check?.full ? 3 : step) : 1;
-  const go = n => { setStep(n); setOpen(false); setStatus('');
-    if (n > 1) window.dispatchEvent(new Event('av-collapse-hero'));
+  const show = n => { setStep(n); setOpen(false); setStatus('');
+    if (n === 1) setFavAnswer('');
+    if (n > 1 && hasItems()) window.dispatchEvent(new Event('av-collapse-hero'));
     // Scroll after the new step is drawn, so the position is right.
     requestAnimationFrame(() => scrollTo(document.getElementById('view')));
   };
+  // Each step forward is added to the browser history, so the phone's back button works.
+  const go = n => {
+    history.replaceState({ ...history.state, avStep: current }, '');
+    history.pushState({ avStep: n, prev: current }, '');
+    show(n);
+  };
+  const back = to => {
+    if (history.state?.avStep === current && history.state.prev === to) return history.back();
+    if (history.state?.avStep) history.replaceState({ avStep: to }, '');
+    show(to);
+  };
+  useEffect(() => {
+    // Returning from sign-in or a refresh: put Vegetables behind the current step.
+    if (current > 1 && !history.state?.avStep) {
+      history.replaceState({ avStep: 1 }, '');
+      history.pushState({ avStep: current, prev: 1 }, '');
+    }
+    const onPop = e => { if (e.state?.avStep) show(e.state.avStep); };
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
+  }, []);
   const next = () => {
     window.dispatchEvent(new Event('av-collapse-hero'));
     if (signedIn) return go(3);
@@ -207,9 +237,11 @@ export default function Shop() {
       const items = Object.fromEntries(Object.entries(basket).filter(([, q]) => q > 0));
       const result = await payForOrder({ outletId: outlet._id, items, note, email: PAYMENT_EMAIL, pickupAt: new Date(`${slot}:00+03:00`).toISOString() });
       if (result.paid) {
-        setBasket({}); setNote(''); setStep(1);
+        setBasket({}); setNote(''); setStep(1); setFavAnswer('');
         rememberCode(result.pickupCode);
-        scrollTo(document.getElementById('view'));
+        // The order is finished, so the hero returns. The page stays at the order code.
+        window.dispatchEvent(new Event('av-show-hero'));
+        requestAnimationFrame(() => scrollTo(document.getElementById('view')));
         load();
       } else setStatus(result.cancelled ? 'Payment cancelled. Your cart is saved.' : 'Payment is not confirmed yet. Check My orders shortly.');
     } catch (err) { setStatus(err.message); load(); } // fresh stock figures, in case something sold out
@@ -241,7 +273,7 @@ export default function Shop() {
             {STEPS.map((step, i) => <li key={step} aria-current={i + 1 === current ? 'step' : undefined}><span>{i + 1 < current ? '✓' : i + 1}</span>{step}</li>)}
           </ol>
           {current === 1 && (<>
-          <h1>What would you like, and how much?</h1>
+          <h1>What would you like & how much?</h1>
           {!outlet && <p className="muted">No pickup points are open yet. Please check back soon.</p>}
           <label className="search">Search vegetables
             <input type="search" value={search} placeholder="e.g. terere, spider plant" onChange={e => setSearch(e.target.value)} />
@@ -321,9 +353,19 @@ export default function Shop() {
           <button type="button" className="next-step" disabled={!count || !outlet} onClick={next}>{signedIn ? 'Next: pickup' : 'Next: sign up or log in'}</button>
           </>)}
           {current === 3 && outlet && (<>
-            {!ranked.some(o => checks[o._id].full) && <p role="status">No single pickup point has your whole cart. The closest matches are listed first.</p>}
-            <PickupPicker outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} onFavourite={toggleFavourite}
-              onSelect={id => { setOutletId(id); requestAnimationFrame(() => scrollTo(details.current)); }} />
+            {favReady && !favAnswer && (
+              <FavouritePrompt outlet={favOutlet}
+                onYes={() => { setOutletId(favOutlet._id); setFavAnswer('yes'); }}
+                onNo={() => setFavAnswer('no')} />
+            )}
+            {atFavourite ? (
+              <p>Collecting at your favourite, <strong>{outlet.name}</strong>. <button type="button" onClick={() => setFavAnswer('no')}>Change pickup point</button></p>
+            ) : (<>
+              {favOutlet && !favReady && <p role="status">Your favourite, {favOutlet.name}, does not have your whole cart today.</p>}
+              {!ranked.some(o => checks[o._id].full) && <p role="status">No single pickup point has your whole cart. The closest matches are listed first.</p>}
+              <PickupPicker outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} onFavourite={toggleFavourite}
+                onSelect={id => { setOutletId(id); requestAnimationFrame(() => scrollTo(details.current)); }} />
+            </>)}
             <div ref={details} className="pickup-details">
               {!check.full && (
                 <div className="card stock-warning" role="alert">
@@ -333,22 +375,19 @@ export default function Shop() {
                 </div>
               )}
               <PickupDetails key={outlet._id} outlet={outlet} photo={outletPhoto(outlet)} slots={slots} selected={slot}
-                formatDay={day} disabled={!check.full} onBack={() => go(1)}
-                summary={`${count} ${count === 1 ? 'item' : 'items'}, KSh ${total.toLocaleString('en-KE')}`}
+                formatDay={day} disabled={!check.full}
                 onPickTime={time => { setPickup(time); setOutletId(outlet._id); go(4); }} />
             </div>
+            <StepBar onBack={() => back(1)}>{count} {count === 1 ? 'item' : 'items'}, KSh {total.toLocaleString('en-KE')}</StepBar>
           </>)}
           {current === 4 && outlet && (
-            <form className="card narrow" onSubmit={pay}>
+            <form id="pay-form" className="card narrow" onSubmit={pay}>
               <h2>Check your order and pay</h2>
               {data.products.filter(v => basket[v._id]).map(v => <p className="line" key={v._id}><span>{basket[v._id]} × {v.name}</span><span>KSh {v.price * basket[v._id]}</span></p>)}
               <p className="line"><strong>Total</strong><strong>KSh {total.toLocaleString('en-KE')}</strong></p>
               <p><strong>Pickup:</strong> {outlet.name}, {slot ? `${day(`${slot}:00+03:00`)} at ${slot.slice(11)}` : 'choose a time'}</p>
-              <div className="step-bar">
-                <button type="button" onClick={() => go(3)}>Back</button>
-                <button disabled={busy || !slot}>{busy ? 'Please wait' : `Pay KSh ${total.toLocaleString('en-KE')}`}</button>
-              </div>
               <p>Next: approve the payment, get your pickup code by SMS, then collect.</p>
+              <StepBar onBack={() => back(3)}><button form="pay-form" disabled={busy || !slot}>{busy ? 'Please wait' : `Pay KSh ${total.toLocaleString('en-KE')}`}</button></StepBar>
             </form>
           )}
           {status && <p role="status">{status}</p>}

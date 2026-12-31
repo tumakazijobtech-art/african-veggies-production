@@ -1,5 +1,5 @@
 /* The phrase keeps its own line, so the page does not jump when it changes. */
-.hero .food { display: block; min-height: 1.15em; color: #d8b263; perspective: 500px; }
+.hero .food { display: block; min-height: 1.15em; color: #e8a33d; perspective: 500px; }
 .food-word { display: inline-block; white-space: nowrap; }
 .food-letter {
   display: inline-block;
@@ -18,4 +18,4 @@
 @media (prefers-reduced-motion: reduce) {
   .food-letter { animation: none; }
 }
-.hero .hero-tagline { display: block; margin-top: 14px; font: 600 1.1rem Lora, Georgia, serif; color: #b9dca8; }
+.hero .hero-tagline { display: block; margin-top: 14px; font: 600 1.1rem Lora, Georgia, serif; color: #f2bd6b; }

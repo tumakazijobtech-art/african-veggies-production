@@ -1,0 +1,12 @@
+.music-bar {
+  position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 1000;
+  box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 16px;
+  width: max-content; max-width: calc(100vw - 24px); padding: 12px 16px; border-radius: 16px;
+  background: #4a1d3d; color: #fbf4ea; text-align: center; font-size: .92rem;
+  box-shadow: 0 14px 30px -10px rgba(0, 0, 0, .5); transform: translateX(-50%);
+}
+.music-bar p { margin: 0; }
+.music-bar div { display: flex; gap: 8px; }
+.music-bar button { min-height: 40px; padding: 0 14px; border: 1px solid rgba(251, 244, 234, .3); border-radius: 10px; background: transparent; color: #fbf4ea; font: inherit; font-weight: 600; cursor: pointer; }
+.music-bar .music-bar-play { border-color: #e8a33d; background: #e8a33d; color: #33122a; }
+.music-bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

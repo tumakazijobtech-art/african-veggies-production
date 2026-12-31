@@ -2,57 +2,56 @@
 .topbar .menu-toggle { display: none; }
 .topbar .topbar-actions { display: flex; align-items: center; gap: 14px; }
 
-.topbar nav#site-menu button.music { display: inline-block; padding: 9px 16px; border: 1px solid #b9dca8; border-radius: 999px; background: transparent; color: #b9dca8; font-size: .9rem; cursor: pointer; }
-:root[data-music="on"] .topbar nav#site-menu button.music { background: #b9dca8; color: #12301f; }
+.topbar nav#site-menu button.music { display: inline-block; padding: 9px 16px; border: 1px solid #f2bd6b; border-radius: 999px; background: transparent; color: #f2bd6b; font-size: .9rem; cursor: pointer; }
+:root[data-music="on"] .topbar nav#site-menu button.music { background: #f2bd6b; color: #33122a; }
 
 /* Active tab: a gold leaf shape instead of an underline. */
 .topbar nav#site-menu a { padding: 8px 16px; border: 0; border-radius: 16px 3px; box-shadow: none; text-decoration: none; transition: background .2s, color .2s; }
 .topbar nav#site-menu a::before, .topbar nav#site-menu a::after { content: none; }
-.topbar nav#site-menu a:hover { background: rgba(185,220,168,.16); }
-.topbar nav#site-menu a.active { background: #d8b263; color: #12301f; font-weight: 700; }
+.topbar nav#site-menu a:hover { background: rgba(242,189,107,.16); }
+.topbar nav#site-menu a.active { background: #e8a33d; color: #33122a; font-weight: 700; }
+.topbar a:focus-visible, .topbar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-@media (max-width: 720px) {
-  .topbar { display: flex; flex-direction: column; align-items: center; height: auto; gap: 8px; padding: 10px 16px; }
-  /* Three leaf-shaped lines, centred. They fold into an X when the menu is open. */
-  .topbar .menu-toggle { position: relative; display: block; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: rgba(185,220,168,.14); cursor: pointer; }
-  .topbar .menu-toggle span { position: absolute; left: 50%; top: 50%; width: 26px; height: 6px; margin: -3px 0 0 -13px; border-radius: 100% 0 100% 0; background: #b9dca8; transition: transform .25s, opacity .2s; }
-  .topbar .menu-toggle span:nth-child(1) { transform: translateY(-9px); }
-  .topbar .menu-toggle span:nth-child(2) { background: #d8b263; }
-  .topbar .menu-toggle span:nth-child(3) { transform: translateY(9px); }
+/* Phones and small tablets: logo left, menu button right, menu below. */
+@media (max-width: 768px) {
+  .topbar {
+    box-sizing: border-box; display: flex; flex-direction: row; flex-wrap: wrap;
+    align-items: center; justify-content: space-between;
+    height: auto; min-height: 76px; gap: 0 12px; padding: 8px 16px;
+  }
+  .topbar .brand { order: 1; display: flex; align-items: center; margin: 0; }
+  /* !important beats the inline height in App.jsx. */
+  .topbar .brand img { width: auto; height: 60px !important; max-width: 62vw; object-fit: contain; border-radius: 12px !important; }
+  .topbar .topbar-actions { order: 2; position: static; width: auto; margin: 0 0 0 auto; }
+
+  /* Three lines on a solid gold button. They fold into an X when open. */
+  .topbar .menu-toggle { position: relative; display: block; flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 12px; background: #e8a33d; cursor: pointer; }
+  .topbar .menu-toggle span { position: absolute; left: 50%; top: 50%; width: 22px; height: 3px; margin: -1.5px 0 0 -11px; border-radius: 999px; background: #33122a; transition: transform .25s, opacity .2s; }
+  .topbar .menu-toggle span:nth-child(1) { transform: translateY(-7px); }
+  .topbar .menu-toggle span:nth-child(3) { transform: translateY(7px); }
   .topbar .menu-toggle[aria-expanded="true"] span:nth-child(1) { transform: rotate(45deg); }
   .topbar .menu-toggle[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
   .topbar .menu-toggle[aria-expanded="true"] span:nth-child(3) { transform: rotate(-45deg); }
-  .topbar nav#site-menu { display: none; order: 3; }
-  .topbar nav#site-menu[data-open="true"] { display: flex; flex-direction: column; align-items: stretch; width: 100%; margin: 0; padding: 0; gap: 4px; }
-  .topbar nav#site-menu a { display: block; padding: 12px; }
+
+  /* The opened menu is one tidy panel on its own row. */
+  .topbar nav#site-menu { display: none; order: 3; flex-basis: 100%; }
+  .topbar nav#site-menu[data-open="true"] {
+    box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch;
+    width: 100%; margin: 10px 0 4px; padding: 8px; gap: 2px;
+    border: 1px solid rgba(255,255,255,.12); border-radius: 16px; background: rgba(0,0,0,.2);
+    animation: menu-in .2s ease-out;
+  }
+  .topbar nav#site-menu a { display: block; padding: 13px 16px; border-radius: 10px; text-align: left; font-size: 1rem; }
+  .topbar nav#site-menu .nav-about { display: block !important; visibility: visible !important; }
+  .topbar nav#site-menu .nav-about a { display: block !important; }
+  .topbar nav#site-menu button.music { margin-top: 6px; min-height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .topbar .menu-toggle span { transition: none; } }
-@media (max-width: 768px) {
-  .topbar {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-
-  .topbar .brand {
-    order: 1;
-    margin: 0;
-  }
-
-  .topbar .topbar-actions {
-    order: 2;
-    margin: 0 0 0 auto;
-    position: static;
-    width: auto;
-  }
-
-  /* The opened menu drops onto its own row underneath */
-  .topbar #site-menu {
-    order: 3;
-    flex-basis: 100%;
-  }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .topbar .menu-toggle span { transition: none; }
+  .topbar nav#site-menu[data-open="true"] { animation: none; }
 }
+
+/* Lets visitors choose their own music. */
+.topbar nav#site-menu button.music-own { padding: 9px 16px; border: 0; background: transparent; color: #f2bd6b; font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
+@media (max-width: 768px) { .topbar nav#site-menu button.music-own { min-height: 44px; } }

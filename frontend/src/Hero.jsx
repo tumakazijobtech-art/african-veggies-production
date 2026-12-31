@@ -1,25 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import RotatingFood from './RotatingFood.jsx';
 import MoodGate from './MoodGate.jsx';
-import OrderMusic from './OrderMusic.jsx';
 import NewsTicker from './NewsTicker.jsx';
+import './HeroAbout.css';
 
-export default function Hero() {
+export default function Hero({ aboutRequest }) {
   const [about, setAbout] = useState(false);
   const [video, setVideo] = useState(false);
-  const [askMusic, setAskMusic] = useState(false);
-  const [asked, setAsked] = useState(false);
+  // Arriving through an About link shows the button closed.
+  useEffect(() => { if (aboutRequest) setAbout(false); }, [aboutRequest]);
   const toOrder = e => {
     e.preventDefault();
-    document.getElementById('view').scrollIntoView({ behavior: 'smooth' });
-    // Ask once, unless music is already on or the visitor chose silence.
-    const { music, effects } = document.documentElement.dataset;
-    if (!asked && music !== 'on' && effects !== 'off') { setAskMusic(true); setAsked(true); }
+    // Hides the hero and moves to the vegetables.
+    window.dispatchEvent(new Event('av-collapse-hero'));
   };
   return (
     <section className="hero">
-      <MoodGate onOrder={toOrder} />
-      {askMusic && <OrderMusic onClose={() => setAskMusic(false)} />}
+      <MoodGate />
       <svg className="hero-contours" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <g fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round">
           <path d="M-100,160 C180,120 380,220 600,170 S1020,120 1300,170"/>
@@ -40,36 +37,37 @@ export default function Hero() {
           </h2>
 
           <div className="hero-about">
-            <button type="button" className="hero-about-toggle" id="about-toggle" aria-expanded={about} onClick={() => setAbout(!about)} aria-controls="hero-about-panel">
-              About this platform
-              <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true" focusable="false">
-                <path d="M2 4.2l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </button>
+            <div className="hero-actions hero-row">
+              <a className="btn" href="#order" onClick={toOrder}>Pre-order greens</a>
+              <button type="button" className="hero-about-toggle" id="about-toggle" aria-expanded={about} onClick={() => setAbout(!about)} aria-controls="hero-about-panel">
+                About this platform
+                <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true" focusable="false">
+                  <path d="M2 4.2l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </button>
+            </div>
             <div className="hero-about-panel" id="hero-about-panel" data-open={about}>
               <div className="hero-about-inner">
                 <div className="hero-about-content">
                   <p className="hero-copy">
                     Pre-order clean indigenous vegetables linked to a farm batch and pick them up at your nearest campus outlet.
                   </p>
-                  <p className="hero-sdg">
-                    Aligned with SDG 2 (Zero Hunger) &middot; SDG 3 (Good Health) &middot; SDG 12 (Responsible Consumption)
-                  </p>
+                  <ul className="hero-sdg" aria-label="Aligned with these Sustainable Development Goals">
+                    <li>SDG 2 · Zero Hunger</li>
+                    <li>SDG 3 · Good Health</li>
+                    <li>SDG 12 · Responsible Consumption</li>
+                  </ul>
+                  <button type="button" className="hero-why" tabIndex={about ? 0 : -1} id="open-why" onClick={() => setVideo(true)} aria-haspopup="dialog">
+                    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">
+                      <path d="M4 2.6v10.8a.6.6 0 0 0 .92.51l8.4-5.4a.6.6 0 0 0 0-1.02l-8.4-5.4A.6.6 0 0 0 4 2.6Z" fill="currentColor"/>
+                    </svg>
+                    Why we built this
+                  </button>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="hero-actions">
-            <a className="btn" href="#order" onClick={toOrder}>Pre-order greens</a>
-            <button type="button" className="btn btn-ghost" id="open-why" onClick={() => setVideo(true)} aria-haspopup="dialog">
-              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">
-                <path d="M4 2.6v10.8a.6.6 0 0 0 .92.51l8.4-5.4a.6.6 0 0 0 0-1.02l-8.4-5.4A.6.6 0 0 0 4 2.6Z" fill="currentColor"/>
-              </svg>
-              Why we built this
-            </button>
-            <a className="hero-trace-link" href="#trace">Trace a batch</a>
-          </div>
         </div>
 
         <div className="crates">

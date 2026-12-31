@@ -24,7 +24,9 @@ export default function RotatingFood() {
 
   useEffect(() => {
     if (index === 0 && !ref.current) return;
-    // Stay quiet if the words are scrolled out of view or the video is open.
+    // Stay quiet if the hero is hidden, the words are out of view or the video is open.
+    // A hidden element has no boxes, but reports zeros that look like it is on screen.
+    if (!ref.current?.getClientRects().length) return;
     const box = ref.current?.getBoundingClientRect();
     if (!box || box.bottom < 0 || box.top > window.innerHeight) return;
     if (document.querySelector('.video-modal')) return;
