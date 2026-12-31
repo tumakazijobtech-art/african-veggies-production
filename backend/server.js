@@ -8,6 +8,7 @@ import { outlet } from './outlet.js';
 import { ideas } from './ideas.js';
 import { trace } from './trace.js';
 import { auth } from './auth.js';
+import { areas } from './areas.js';
 import { payments, paystackWebhook } from './payments.js';
 
 const { FRONTEND_ORIGIN, PORT = 3000 } = process.env;
@@ -32,6 +33,7 @@ app.use('/api', farm);
 app.use('/api', outlet);
 app.use('/api', ideas);
 app.use('/api', trace);
+app.use('/api', areas);
 
 app.get('/health', async (req, res) => {
   await db.command({ ping: 1 });

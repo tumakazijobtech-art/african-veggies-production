@@ -23,6 +23,7 @@ const rules = {
   orders: { required: ['userId', 'outletId', 'status', 'items', 'total', 'pickupCode', 'createdAt'],
     properties: { status: { enum: ['pending_payment', 'paid', 'ready', 'collected', 'cancelled'] },
       items: { bsonType: 'array', minItems: 1 }, total: whole(1), pickupAt: { bsonType: 'date' }, createdAt: { bsonType: 'date' } } },
+  institutions: { required: ['name', 'areas'], properties: { name: text, areas: { bsonType: 'array', items: text } } },
   smsLog: { required: ['phone', 'kind', 'status', 'createdAt'], properties: { phone: text, kind: text, status: text } }
 };
 
@@ -36,6 +37,7 @@ for (const [name, schema] of Object.entries(rules)) {
 await Promise.all([
   db.collection('outlets').createIndex({ phone: 1 }, { unique: true }),
   db.collection('users').createIndex({ phone: 1 }, { unique: true }),
+  db.collection('institutions').createIndex({ name: 1 }, { unique: true }),
   // Old login codes delete themselves.
   db.collection('otps').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   db.collection('batches').createIndex({ outletId: 1, productId: 1, harvested: 1 }),

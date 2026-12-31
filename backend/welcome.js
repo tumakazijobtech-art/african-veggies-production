@@ -18,7 +18,7 @@ export const welcome = (phone, name, role) => text(phone, 'welcome',
   `Hi ${first(name)}, you are added as ${ROLES[role]}. Open ${link}, tap Log in, then Forgot password. Enter this number, then use the SMS code to set your password.`);
 
 export const welcomeCustomer = (phone, name) => text(phone, 'welcome',
-  `Karibu ${first(name)}! Your account is ready. Order fresh kienyeji greens and collect on campus. Add something green.`);
+  `Karibu ${first(name)}! Your account is ready. Order fresh kienyeji greens and collect at a pickup point near you.`);
 
 const MESSAGES = {
   received: what => `we received your ${what}. We will text you once it is checked.`,

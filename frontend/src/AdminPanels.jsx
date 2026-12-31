@@ -62,7 +62,7 @@ function PhotoRow({ p, run }) {
   );
 }
 
-export default function AdminPanels({ refresh, orders: orderCards, outletForms, more }) {
+export default function AdminPanels({ refresh, orders: orderCards, outletForms, more, areas = [] }) {
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [stock, setStock] = useState(null);
@@ -167,8 +167,13 @@ export default function AdminPanels({ refresh, orders: orderCards, outletForms, 
       </div>
       <h2>Pickup point areas</h2>
       <div className="card admin-grid">
-        {outlets.map(o => <label key={o._id}>{o.name}<input defaultValue={o.area}
-          onBlur={e => { const area = e.target.value.trim(); if (area !== o.area) run(() => api(`/admin/outlets/${o._id}/area`, { area }, 'PUT')); }} /></label>)}
+        {outlets.map(o => <label key={o._id}>{o.name}
+          <select value={o.area} onChange={e => run(() => api(`/admin/outlets/${o._id}/area`, { area: e.target.value }, 'PUT'))}>
+            {/* An older area that is not in the list still shows until you change it. */}
+            {!areas.includes(o.area) && <option>{o.area}</option>}
+            {areas.map(a => <option key={a}>{a}</option>)}
+          </select>
+        </label>)}
       </div>
       </div>
       <div hidden={tab !== 'money'}>

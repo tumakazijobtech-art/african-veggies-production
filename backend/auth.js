@@ -22,7 +22,19 @@ const hashPassword = async (password, salt = randomBytes(16).toString('hex')) =>
 const passwordMatches = async (password, stored) => timingSafeEqual(Buffer.from(await hashPassword(password, stored.split(':')[0])), Buffer.from(stored));
 const validPassword = password => password.length >= 6 && password.length <= 128;
 const session = user => ({ token: jwt.sign({ sub: user._id }, JWT_SECRET, { expiresIn: '7d' }), user: publicUser(user) });
-const publicUser = u => ({ name: u.name, phone: u.phone, role: u.role, outletId: u.outletId });
+const publicUser = u => ({ name: u.name, phone: u.phone, role: u.role, outletId: u.outletId,
+  institution: u.institution, area: u.area });
+
+// Accepts only areas the admin has listed. Returns null if the choice is not valid.
+async function chosenLocation(body) {
+  const institution = String(body?.institution ?? ''), area = String(body?.area ?? '');
+  const list = await db.collection('institutions').find(institution ? { name: institution } : {}).toArray();
+  if (institution && !list.length) return null;
+  const allowed = list.flatMap(i => i.areas);
+  // Nothing listed yet, so sign up still works.
+  if (!allowed.length) return { institution, area: '' };
+  return allowed.includes(area) ? { institution, area } : null;
+}
 
 // SMS credit limits over 24 hours. Kept in the database so a restart does not reset them.
 const sends = db.collection('codeSends');
@@ -99,13 +111,18 @@ auth.post('/verify-code', limit(30), async (req, res) => {
   if (!otp || otp.codeHash !== hash(phone, code)) return res.status(400).json({ error: 'That code is wrong or has expired' });
   let user = await users.findOne({ phone });
   if (!user && !name) return res.status(400).json({ error: 'New here? Enter your name, then verify again.' });
+  // Checked before the code is used up, so the customer can try again. Password resets send no area.
+  const location = !user || req.body.area ? await chosenLocation(req.body) : {};
+  if (!location) return res.status(400).json({ error: 'Choose your institution and area again' });
   // A code works once.
   const used = await otps.deleteOne({ _id: phone, codeHash: otp.codeHash });
   if (!used.deletedCount) return res.status(400).json({ error: 'That code has already been used' });
   const passwordHash = await hashPassword(password);
-  if (user) await users.updateOne({ _id: user._id }, { $set: { passwordHash } });
-  else {
-    user = { _id: randomUUID(), phone, name, role: 'customer', passwordHash };
+  if (user) {
+    await users.updateOne({ _id: user._id }, { $set: { passwordHash, ...location } });
+    Object.assign(user, location);
+  } else {
+    user = { _id: randomUUID(), phone, name, role: 'customer', passwordHash, ...location };
     await users.insertOne(user);
     welcomeCustomer(phone, name);
   }

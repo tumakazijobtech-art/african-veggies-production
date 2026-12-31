@@ -6,6 +6,7 @@ import AdminExtras from './AdminExtras.jsx';
 import Farmer from './Farmer.jsx';
 import Innovator from './Innovator.jsx';
 import AdminIdeas from './AdminIdeas.jsx';
+import AdminLocations from './AdminLocations.jsx';
 import OutletPanels from './OutletPanels.jsx';
 import './AdminDashboard.css';
 
@@ -46,13 +47,15 @@ function Order({ order, run }) {
 
 export default function Dashboard({ user }) {
   const admin = user.role === 'admin';
-  const [data, setData] = useState({ orders: [], outlets: [], products: [] });
+  const [data, setData] = useState({ orders: [], outlets: [], products: [], areas: [] });
   const [message, setMessage] = useState('');
   const [search, setSearch] = useState('');
   const load = useCallback(async () => {
     try {
       const [o, c, a] = await Promise.all([api('/manage/orders'), getCatalogue(), admin ? api('/manage/outlets') : null]);
-      setData({ orders: o.orders, products: c.products, outlets: a?.outlets ?? [] });
+      const places = admin ? await api('/locations') : null;
+      const areas = [...new Set(places?.institutions.flatMap(i => i.areas) ?? [])].sort();
+      setData({ orders: o.orders, products: c.products, outlets: a?.outlets ?? [], areas });
     } catch (e) { setMessage(e.message); }
   }, [admin]);
   useEffect(() => { if (!SOON[user.role] && user.role !== 'farmer' && user.role !== 'innovator') load(); }, [load, user.role]);
@@ -92,9 +95,10 @@ export default function Dashboard({ user }) {
       {message && <p className="dash-msg" role="status">{message}</p>}
       {admin ? (
         <AdminPanels refresh={data} orders={orders}
-          outletForms={<>
+          areas={data.areas} outletForms={<>
+            <AdminLocations onChange={load} />
             <Form title="Add an outlet" button="Add outlet" onSubmit={v => run(() => api('/manage/outlets', v))}
-              fields={[['name', 'Name'], ['area', 'Area'], ['location', 'Location'], ['phone', 'Phone', null, 'tel'], ['opens', 'Opens (hour 0 to 23)', null, 'number'], ['closes', 'Closes (hour 1 to 24)', null, 'number']]} />
+              fields={[['name', 'Name'], ['area', 'Area', data.areas.map(a => [a, a])], ['location', 'Location'], ['phone', 'Phone', null, 'tel'], ['opens', 'Opens (hour 0 to 23)', null, 'number'], ['closes', 'Closes (hour 1 to 24)', null, 'number']]} />
             <Form title="Add outlet staff" button="Save staff" onSubmit={v => run(() => api('/manage/staff', v))}
               fields={[['name', 'Name'], ['phone', 'Phone', null, 'tel'], ['outletId', 'Outlet', outlets]]} />
             <section className="card">
