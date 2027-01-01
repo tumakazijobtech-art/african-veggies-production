@@ -53,7 +53,7 @@ function PhotoRow({ p, run }) {
       <strong>{p.name}</strong>
       {[0, 1, 2].map(i => (
         <label key={i}>Picture {i + 1}
-          <input name={`photo${i}`} type="url" placeholder="https://i.ibb.co/…" defaultValue={p.photos?.[i] ?? ''} />
+          <input name={`photo${i}`} type="url" placeholder="Direct image link (https://…)" defaultValue={p.photos?.[i] ?? ''} />
           {p.photos?.[i] && <img src={p.photos[i]} alt={`${p.name} ${i + 1}`} width="70" />}
         </label>
       ))}
@@ -62,7 +62,7 @@ function PhotoRow({ p, run }) {
   );
 }
 
-export default function AdminPanels({ refresh, orders: orderCards, outletForms, more, areas = [] }) {
+export default function AdminPanels({ refresh, orders: orderCards, outletForms, more }) {
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [stock, setStock] = useState(null);
@@ -150,15 +150,51 @@ export default function AdminPanels({ refresh, orders: orderCards, outletForms, 
         {products.map(p => <PriceRow key={p._id} p={p} run={run} />)}
       </Table>
       <h2>Photos (up to 3 each)</h2>
+      <details className="card">
+        <summary>How to add a photo with UploadThing</summary>
+        <ol>
+          <li>Compress the photo, ideally to under 200 KB.</li>
+          <li>Upload it at <a href="https://uploadthing.com" target="_blank" rel="noreferrer">uploadthing.com</a>.</li>
+          <li>Copy the file link. It looks like https://APP_ID.ufs.sh/f/FILE_KEY</li>
+          <li>Paste it below and press Save.</li>
+        </ol>
+      </details>
+      <details className="card">
+        <summary>How to add a photo with ImgBB</summary>
+        <ol>
+          <li>Compress the photo, ideally to under 200 KB.</li>
+          <li>Upload it at <a href="https://imgbb.com" target="_blank" rel="noreferrer">imgbb.com</a>. Set it not to delete automatically.</li>
+          <li>Under Embed codes, choose Direct links and copy the link. It must start with https://i.ibb.co/ (a link starting https://ibb.co/ will be rejected).</li>
+          <li>Paste it below and press Save.</li>
+        </ol>
+      </details>
       <div className="card">{products.map(p => <PhotoRow key={p._id} p={p} run={run} />)}</div>
       </div>
       <div hidden={tab !== 'outlets'}>
       {outletForms}
       <h2>Pickup point pictures</h2>
+      <details className="card">
+        <summary>How to add a photo with UploadThing</summary>
+        <ol>
+          <li>Compress the photo, ideally to under 200 KB.</li>
+          <li>Upload it at <a href="https://uploadthing.com" target="_blank" rel="noreferrer">uploadthing.com</a>.</li>
+          <li>Copy the file link. It looks like https://APP_ID.ufs.sh/f/FILE_KEY</li>
+          <li>Paste it below and press Save.</li>
+        </ol>
+      </details>
+      <details className="card">
+        <summary>How to add a photo with ImgBB</summary>
+        <ol>
+          <li>Compress the photo, ideally to under 200 KB.</li>
+          <li>Upload it at <a href="https://imgbb.com" target="_blank" rel="noreferrer">imgbb.com</a>. Set it not to delete automatically.</li>
+          <li>Under Embed codes, choose Direct links and copy the link. It must start with https://i.ibb.co/ (a link starting https://ibb.co/ will be rejected).</li>
+          <li>Paste it below and press Save.</li>
+        </ol>
+      </details>
       <div className="card">
         {outlets.map(o => (
           <form className="admin-grid" key={`${o._id}-${o.photo ?? ''}`} onSubmit={e => { const v = values(e); run(() => api(`/admin/outlets/${o._id}/photo`, v, 'PUT')); }}>
-            <label>{o.name}<input name="photo" type="url" placeholder="https://i.ibb.co/…" defaultValue={o.photo ?? ''} /></label>
+            <label>{o.name}<input name="photo" type="url" placeholder="Direct image link (https://…)" defaultValue={o.photo ?? ''} /></label>
             {outletPhoto(o) && <img src={outletPhoto(o)} alt={o.name} width="90" />}
             <button>Save picture</button>
             {o.photo && <button type="button" onClick={() => run(() => api(`/admin/outlets/${o._id}/photo`, { photo: '' }, 'PUT'))}>Use original</button>}
@@ -167,13 +203,8 @@ export default function AdminPanels({ refresh, orders: orderCards, outletForms, 
       </div>
       <h2>Pickup point areas</h2>
       <div className="card admin-grid">
-        {outlets.map(o => <label key={o._id}>{o.name}
-          <select value={o.area} onChange={e => run(() => api(`/admin/outlets/${o._id}/area`, { area: e.target.value }, 'PUT'))}>
-            {/* An older area that is not in the list still shows until you change it. */}
-            {!areas.includes(o.area) && <option>{o.area}</option>}
-            {areas.map(a => <option key={a}>{a}</option>)}
-          </select>
-        </label>)}
+        {outlets.map(o => <label key={o._id}>{o.name}<input defaultValue={o.area}
+          onBlur={e => { const area = e.target.value.trim(); if (area !== o.area) run(() => api(`/admin/outlets/${o._id}/area`, { area }, 'PUT')); }} /></label>)}
       </div>
       </div>
       <div hidden={tab !== 'money'}>
