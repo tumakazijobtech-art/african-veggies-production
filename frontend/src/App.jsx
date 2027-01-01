@@ -9,6 +9,7 @@ import Trace from './Trace.jsx';
 import Dashboard from './Dashboard.jsx';
 import SoundControls from './SoundControls.jsx';
 import SafetyNotice from './SafetyNotice.jsx';
+import StickmanDancer from './StickmanDancer.jsx';
 import { isOrdering } from './order.js';
 import './StepBar.css';
 import './Glass.css';
@@ -94,6 +95,7 @@ export default function App() {
         <SafetyNotice />
         <a className="footer-about" href="#about" onClick={() => setAboutTaps(n => n + 1)}>About the platform</a>
       </footer>
+      <StickmanDancer />
     </>
   );
 }
