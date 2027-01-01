@@ -3,25 +3,28 @@ import { useEffect, useRef, useState } from 'react';
 // Simplified stickman takes on: Isikuti and Lipala (Kenya), Gwara Gwara (South Africa), Shaku Shaku (Nigeria)
 const MOVES = ['isikuti', 'gwara', 'lipala', 'shaku'];
 
-// Shown while no music plays. Check the sources before adding to this list.
-const FACTS = [
-  '2 in 3 students surveyed at Moi and Eldoret universities lacked secure access to food.',
-  'Lecture at 8. Nothing certain to eat. 67.1% of students in that survey faced food insecurity.',
-  'About 1 in 12 Kenyatta University students studied was underweight. That could be your desk mate.',
-  'First-year and male students in that study were more likely to be underweight.',
-  'While students go short, about 34% of Kenya\u2019s indigenous leafy greens are lost before they are eaten. (TechnoServe)',
-];
+// [what he says, how he moves]
+const PAGES = {
+  order: ['Fresh greens this way.', 'lecture'],
+  about: ['Here is our story.', 'lecture'],
+  trace: ["Let's see where your greens came from.", 'lecture'],
+  mine: ['Checking on your orders.', 'lecture'],
+  signup: ['A new comrade! Karibu.', 'wave'],
+};
+// Signals other components can send: dispatchEvent(new CustomEvent('stickman', { detail: 'ordered' }))
+const ACTIONS = {
+  basket: ['Good pick!', 'isikuti'],
+  ordered: ['Asante, comrade!', 'gwara'],
+  error: ['Hmm, that did not work. Try again.', 'scratch'],
+};
 
-// One for each fact: something small the visitor can do
+// Shared when the visitor goes quiet for a minute
 const MOTIVATION = [
-  'You can help change one plate. Start with a comrade you know.',
   'Small steps count. Add one serving of greens to your supper this week.',
   'Cooking tonight? Invite a comrade. A shared pot goes further.',
   'Your first year can be your strongest. Start with one good meal.',
   'Every bunch bought and eaten is one less wasted. Visit the shop.',
 ];
-// Fact, then motivation, then the next fact
-const MESSAGES = FACTS.flatMap((fact, i) => [fact, MOTIVATION[i % MOTIVATION.length]]);
 
 const css = `
 .stickman { position:fixed; z-index:9999; display:flex; flex-direction:column; align-items:flex-start; pointer-events:none; animation:enter 1.5s ease-out;
@@ -75,6 +78,10 @@ const css = `
 .walk .arm-r, .walk .leg-l { animation:swing .5s ease-in-out infinite alternate-reverse; }
 @keyframes swing { from { transform:rotate(-30deg); } to { transform:rotate(30deg); } }
 @keyframes enter { from { transform:translateX(-150%); } }
+.wave .arm-r { animation:wave .5s ease-in-out infinite; }
+.scratch .arm-r { animation:scratch .3s ease-in-out infinite alternate; }
+@keyframes wave { 0%,100% { transform:rotate(-90deg); } 50% { transform:rotate(-130deg); } }
+@keyframes scratch { from { transform:rotate(-135deg); } to { transform:rotate(-150deg); } }
 @keyframes step { 25% { transform:translateX(-9px); } 75% { transform:translateX(9px); } }
 @keyframes sway { from { transform:rotate(-12deg); } to { transform:rotate(12deg); } }
 @keyframes pumpL { from { transform:rotate(40deg); } to { transform:rotate(110deg); } }
@@ -142,11 +149,20 @@ export default function StickmanDancer({ playing = false }) {
   };
   const drop = () => { drag.current = null; };
   const dancing = playing || mediaPlaying;
+  const dancingRef = useRef(dancing);
+  dancingRef.current = dancing;
 
-  const tell = () => {
+  // One reaction at a time, for 5 seconds
+  const react = ([words, how]) => {
+    // Stay quiet while someone is signing in or typing
+    if (/^#(login|reset)/.test(location.hash) || document.activeElement?.matches('input, textarea, select')) return;
     clearTimeout(timer.current);
-    setFact(MESSAGES[count.current++ % MESSAGES.length]);
-    timer.current = setTimeout(() => setFact(''), 8000);
+    setFact(words);
+    setMove(how);
+    timer.current = setTimeout(() => {
+      setFact('');
+      setMove(dancingRef.current ? MOVES[next.current % MOVES.length] : 'lecture');
+    }, 5000);
   };
 
   useEffect(() => {
@@ -157,15 +173,55 @@ export default function StickmanDancer({ playing = false }) {
     return () => clearInterval(id);
   }, []);
 
-  // Dance while music plays, share facts while it is quiet
+  // Dance while music plays, otherwise stand ready with the pointer
   useEffect(() => {
+    if (!dancing) { setMove('lecture'); return; }
+    setFact('');
     const step = () => setMove(MOVES[next.current++ % MOVES.length]);
-    let first;
-    if (dancing) { setFact(''); step(); }
-    else { setMove('lecture'); first = setTimeout(tell, 2000); }
-    const id = setInterval(dancing ? step : tell, dancing ? 4000 : 14000);
-    return () => { clearTimeout(first); clearInterval(id); clearTimeout(timer.current); };
+    step();
+    const id = setInterval(step, 4000);
+    return () => clearInterval(id);
   }, [dancing]);
+
+  // React to what the visitor does on the site
+  useEffect(() => {
+    const page = () => location.hash.slice(1).split('/')[0] || 'order';
+    let last = page();
+    const onHash = () => {
+      const now = page();
+      const signedIn = ['login', 'signup'].includes(last) && localStorage.getItem('av-token');
+      last = now;
+      if (signedIn) react(['Karibu, comrade!', 'wave']);
+      else if (PAGES[now]) react(PAGES[now]);
+    };
+    const onOrdering = () => react(["Let's build your order.", 'lecture']);
+    const onAction = e => ACTIONS[e.detail] && react(ACTIONS[e.detail]);
+
+    let idle;
+    const rest = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        react([MOTIVATION[count.current++ % MOTIVATION.length], 'wave']);
+        rest();
+      }, 60000);
+    };
+    const activity = ['pointerdown', 'keydown', 'scroll'];
+    activity.forEach(type => addEventListener(type, rest, { passive: true }));
+    addEventListener('hashchange', onHash);
+    addEventListener('av-collapse-hero', onOrdering);
+    addEventListener('stickman', onAction);
+    rest();
+    const hello = setTimeout(() => react(['Niaje comrade! Karibu.', 'wave']), 1500);
+    return () => {
+      clearTimeout(idle);
+      clearTimeout(hello);
+      clearTimeout(timer.current);
+      activity.forEach(type => removeEventListener(type, rest));
+      removeEventListener('hashchange', onHash);
+      removeEventListener('av-collapse-hero', onOrdering);
+      removeEventListener('stickman', onAction);
+    };
+  }, []);
 
   if (hidden) return null;
 
@@ -174,9 +230,9 @@ export default function StickmanDancer({ playing = false }) {
       <style>{css}</style>
       <button type="button" className="close" aria-label="Hide the stickman" onClick={() => setHidden(true)}>✕</button>
       {fact && <p className="stickman-say" role="status">{fact}</p>}
-      <button type="button" className="body-button" aria-label="Show the next message"
+      <button type="button" className="body-button" aria-label="Make the stickman wave"
         onPointerDown={grab} onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}
-        onClick={() => { if (!dancing && !dragged.current) tell(); }}>
+        onClick={() => { if (!dancing && !dragged.current) react(['Niaje!', 'wave']); }}>
         <svg viewBox="0 0 80 110" className={`${walking && !dancing ? 'walk' : move}${fact ? ' talking' : ''}`} aria-hidden="true">
           <g className="all">
             <g className="top">
@@ -202,4 +258,4 @@ export default function StickmanDancer({ playing = false }) {
       </button>
     </div>
   );
-}
+}   
