@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, getCatalogue } from './api.js';
 import { batchCode } from './batchCode.js';
@@ -57,6 +57,12 @@ export default function Shop() {
   const [outletId, setOutletId] = useState(() => saved().outletId ?? '');
   const [basket, setBasket] = useState(() => saved().basket ?? {}); // productId -> quantity
   const [note, setNote] = useState(() => saved().note ?? '');
+  // Soaking is the default. Each vegetable's choice is remembered on this device.
+  const [soak, setSoak] = useState(() => { try { return JSON.parse(localStorage.getItem('av-soak')) ?? {}; } catch { return {}; } }); // productId -> false if kept dry
+  const soaked = id => soak[id] !== false;
+  useEffect(() => {
+    try { localStorage.setItem('av-soak', JSON.stringify(soak)); } catch { /* storage blocked */ }
+  }, [soak]);
   const [step, setStep] = useState(() => saved().step ?? 1); // 1 vegetables, 3 pickup, 4 pay
   const [pickup, setPickup] = useState(() => saved().pickup ?? '');
   // The favourite is remembered on this device.
@@ -160,8 +166,13 @@ export default function Shop() {
       try { localStorage.setItem('av-favourite', ''); } catch { /* storage blocked */ }
     }
   };
-  // Pickup slots for today and the next 2 days, within opening hours (Nairobi time).
-  const slots = outlet ? [0, 1, 2].flatMap(ahead => {
+  // The soaking request goes at the start of the order note, so it reaches whoever packs the order.
+  const toSoak = data?.products.filter(v => basket[v._id] > 0 && soaked(v._id)).map(v => v.name) ?? [];
+  const soakLine = toSoak.length ? `Please soak: ${toSoak.join(', ')}.` : '';
+  const orderNote = [soakLine, note.trim()].filter(Boolean).join(' ').slice(0, 300);
+  // Pickup slots within opening hours (Nairobi time), up to 2 days ahead.
+  // Soaked orders are placed a day in advance, so they start tomorrow. Dry orders can start today.
+  const slots = outlet ? (toSoak.length ? [1, 2] : [0, 1, 2]).flatMap(ahead => {
     const date = new Date(Date.now() + ahead * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
     return Array.from({ length: outlet.closes - outlet.opens }, (_, i) => `${date}T${String(outlet.opens + i).padStart(2, '0')}:00`)
       .filter(slot => new Date(`${slot}:00+03:00`) > Date.now());
@@ -186,18 +197,59 @@ export default function Shop() {
     dot.style.top = `${from.top + from.height / 2 - 28}px`;
     document.body.append(dot);
     const x = to.left + to.width / 2 - (from.left + from.width / 2), y = to.top + to.height / 2 - (from.top + from.height / 2);
-    const flight = dot.animate([
-      { transform: 'translate(0, 0) scale(1)', opacity: 1 },
-      { transform: `translate(${x / 2}px, ${y / 2 - 90}px) scale(1.1)`, opacity: 1, offset: .45 },
-      { transform: `translate(${x}px, ${y}px) scale(.2)`, opacity: 0 }
-    ], { duration: 700, easing: 'ease-in-out', fill: 'forwards' }); // forwards: it never jumps back
+    const colour = COLOURS[item._id] ?? '#2f6b3a';
+    // A short-lived piece of decoration that removes itself.
+    const spark = (left, top, style, frames, options, text = '') => {
+      const bit = document.createElement('div');
+      bit.setAttribute('aria-hidden', 'true');
+      bit.textContent = text;
+      Object.assign(bit.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, zIndex: 2147483000, pointerEvents: 'none', ...style });
+      document.body.append(bit);
+      bit.animate(frames, { fill: 'both', easing: 'ease-out', ...options }).onfinish = () => bit.remove();
+      setTimeout(() => bit.remove(), (options.delay ?? 0) + options.duration + 300); // backup
+    };
+    const leaf = { width: '12px', height: '12px', borderRadius: '100% 0 100% 0', background: colour };
+    // Leaves thrown outwards from one point.
+    const burst = (cx, cy, count, reach) => {
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * 2 * Math.PI;
+        spark(cx - 6, cy - 6, leaf, [
+          { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1 },
+          { transform: `translate(${Math.cos(angle) * reach}px, ${Math.sin(angle) * reach}px) rotate(270deg) scale(.4)`, opacity: 0 }
+        ], { duration: 500 });
+      }
+    };
+    // Where the picture is along its arc, from 0 (the button) to 1 (the cart).
+    const along = t => [x * t, y * t - 140 * 4 * t * (1 - t)];
+    burst(from.left + from.width / 2, from.top + from.height / 2, 6, 34);
+    const flight = dot.animate(Array.from({ length: 11 }, (_, i) => {
+      const t = i / 10, [dx, dy] = along(t);
+      return { transform: `translate(${dx}px, ${dy}px) rotate(${t * 720}deg) scale(${t < .3 ? 1 + t : 1.3 - (t - .3) * 1.5})`, opacity: 1 };
+    }), { duration: 850, easing: 'cubic-bezier(.45, .05, .55, .95)', fill: 'forwards' }); // forwards: it never jumps back
+    // The trail behind the picture.
+    for (let i = 1; i <= 6; i++) {
+      const [dx, dy] = along(i / 7);
+      spark(from.left + from.width / 2 + dx - 6, from.top + from.height / 2 + dy - 6, { ...leaf, opacity: '0' }, [
+        { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: .9 },
+        { transform: 'translate(0, 22px) rotate(160deg) scale(.3)', opacity: 0 }
+      ], { duration: 450, delay: i * 100, fill: 'forwards' });
+    }
     const land = () => {
       if (!dot.isConnected) return;
       dot.remove();
-      cart.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], 300);
+      const cx = to.left + to.width / 2, cy = to.top + to.height / 2;
+      cart.animate([
+        { transform: 'scale(1) rotate(0deg)' }, { transform: 'scale(1.25) rotate(-8deg)' }, { transform: 'scale(.92) rotate(7deg)' },
+        { transform: 'scale(1.08) rotate(-3deg)' }, { transform: 'scale(1) rotate(0deg)' }
+      ], 500);
+      burst(cx, cy, 10, 55);
+      spark(cx - 16, to.top - 20, { font: '700 20px system-ui, sans-serif', color: colour, textShadow: '0 0 4px #fff, 0 0 4px #fff' }, [
+        { transform: 'translateY(0) scale(.6)', opacity: 1 },
+        { transform: 'translateY(-36px) scale(1.2)', opacity: 0 }
+      ], { duration: 700 }, '+1');
     };
     flight.onfinish = land;
-    setTimeout(land, 1000); // backup, so nothing is ever left on the page
+    setTimeout(land, 1200); // backup, so nothing is ever left on the page
   };
   const stepper = item => {
     const qty = basket[item._id] ?? 0;
@@ -209,6 +261,20 @@ export default function Shop() {
       </div>
     );
   };
+  // Vegetables are sold dry. Once one is in the cart, the customer picks soaked (the default) or dry.
+  // `where` keeps the card, tile and cart buttons in separate radio groups.
+  const soakChoice = (item, where) => (basket[item._id] ?? 0) > 0 && (
+    <div role="radiogroup" aria-label={`Soak ${item.name}?`} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px 12px', margin: '6px 0', fontSize: 14 }}>
+      {[[true, 'Soak it for me'], [false, 'Keep it dry']].map(([value, text]) => (
+        <label key={text} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4, margin: 0, cursor: 'pointer' }}>
+          <input type="radio" name={`soak-${where}-${item._id}`} checked={soaked(item._id) === value} style={{ width: 16, height: 16, margin: 0, flex: 'none' }}
+            onChange={() => setSoak(s => ({ ...s, [item._id]: value }))} />
+          <span>{soaked(item._id) === value ? '✓ ' : ''}{text}</span>
+        </label>
+      ))}
+      {where === 'card' && soaked(item._id) && <small style={{ flexBasis: '100%', textAlign: 'center' }}>Soaked orders are collected from tomorrow.</small>}
+    </div>
+  );
   const info = p ? VEG[p._id] : null;
   const video = p?.video ?? info?.video;
   let signedIn = false;
@@ -258,12 +324,12 @@ export default function Shop() {
     setBusy(true); setStatus('');
     try {
       const items = Object.fromEntries(Object.entries(basket).filter(([, q]) => q > 0));
-      const result = await payForOrder({ outletId: outlet._id, items, note, email: PAYMENT_EMAIL, pickupAt: new Date(`${slot}:00+03:00`).toISOString() });
+      const result = await payForOrder({ outletId: outlet._id, items, soak: Object.keys(items).filter(soaked), note: orderNote, email: PAYMENT_EMAIL, pickupAt: new Date(`${slot}:00+03:00`).toISOString() });
       if (result.paid) {
         // Taken before the cart is emptied.
         const paid = {
           code: result.pickupCode, number: result.reference?.slice(-6), paidAt: Date.now(),
-          items: data.products.filter(v => items[v._id]).map(v => ({ name: v.name, qty: items[v._id], price: v.price })),
+          items: data.products.filter(v => items[v._id]).map(v => ({ name: soaked(v._id) ? `${v.name} (soaked)` : v.name, qty: items[v._id], price: v.price })),
           total, outlet: outlet.name, location: outlet.location, phone: outlet.phone,
           pickupAt: new Date(`${slot}:00+03:00`).toISOString()
         };
@@ -329,6 +395,7 @@ export default function Shop() {
               <div className="muted">{p.english}</div>
               <div className="price-badge"><strong>KSh {p.price}</strong> per {p.unit}</div>
               {stepper(p)}
+              {soakChoice(p, 'card')}
               <div className="stock-line">
                 {stockLabel(p._id)}
                 {stock(p._id) > 0 && stock(p._id) < leftInAll(p._id) && <small> Up to {stock(p._id)} from one outlet</small>}
@@ -368,13 +435,14 @@ export default function Shop() {
                     {stockLabel(v._id)}
                   </button>
                   {stepper(v)}
+                  {soakChoice(v, 'tile')}
                 </div>
               ))}
               {!matches.length && <p className="muted">No vegetable matches that search.</p>}
             </div>
           </div>
           <label className="instructions">Special instructions (optional)
-            <textarea rows="3" maxLength="300" value={note} placeholder="e.g. Young tender leaves, please" onChange={e => setNote(e.target.value)} />
+            <textarea rows="3" maxLength={300 - (soakLine ? soakLine.length + 1 : 0)} value={note} placeholder="e.g. Young tender leaves, please" onChange={e => setNote(e.target.value)} />
           </label>
           {short > 0 && <p role="status">{count ? <>Add <strong>KSh {short.toLocaleString('en-KE')}</strong> more to continue. </> : null}The minimum order is KSh {minOrder.toLocaleString('en-KE')}.</p>}
           <button type="button" className="next-step" disabled={!count || !outlet || short > 0} onClick={next}>{signedIn ? 'Next: pickup' : 'Next: sign up or log in'}</button>
@@ -395,6 +463,7 @@ export default function Shop() {
                 onSelect={id => { setOutletId(id); requestAnimationFrame(() => scrollTo(details.current)); }} />
             </>)}
             <div ref={details} className="pickup-details">
+              {toSoak.length > 0 && <p role="status">Soaked vegetables are ordered a day ahead, so pickup starts tomorrow. To collect today, go back and choose “Keep it dry” for {toSoak.join(', ')}.</p>}
               {!check.full && (
                 <div className="card stock-warning" role="alert">
                   <p><strong>{outlet.name}</strong> has {shortText(check.short)}.</p>
@@ -411,7 +480,7 @@ export default function Shop() {
           {current === 4 && outlet && (
             <form id="pay-form" className="card narrow" onSubmit={pay}>
               <h2>Check your order and pay</h2>
-              {data.products.filter(v => basket[v._id]).map(v => <p className="line" key={v._id}><span>{basket[v._id]} × {v.name}</span><span>KSh {v.price * basket[v._id]}</span></p>)}
+              {data.products.filter(v => basket[v._id]).map(v => <p className="line" key={v._id}><span>{basket[v._id]} × {v.name}{soaked(v._id) ? ' (soaked)' : ' (dry)'}</span><span>KSh {v.price * basket[v._id]}</span></p>)}
               <p className="line"><strong>Total</strong><strong>KSh {total.toLocaleString('en-KE')}</strong></p>
               <p><strong>Pickup:</strong> {outlet.name}, {slot ? `${day(`${slot}:00+03:00`)} at ${slot.slice(11)}` : 'choose a time'}</p>
               <p>Next: approve the payment, get your pickup code by SMS, then collect.</p>
@@ -424,7 +493,7 @@ export default function Shop() {
             {open && (
               <section className="cartpanel" aria-label="Your cart">
                 <h3>Your cart</h3>
-                {count ? <ul>{data.products.filter(v => basket[v._id]).map(v => <li key={v._id}><span>{v.name}</span>{stepper(v)}</li>)}</ul> : <p className="muted">Nothing yet. Tap + on a vegetable.</p>}
+                {count ? <ul>{data.products.filter(v => basket[v._id]).map(v => <Fragment key={v._id}><li><span>{v.name}</span>{stepper(v)}</li><li>{soakChoice(v, 'cart')}</li></Fragment>)}</ul> : <p className="muted">Nothing yet. Tap + on a vegetable.</p>}
                 {count > 0 && short > 0 && <p className="muted">Add KSh {short.toLocaleString('en-KE')} more to continue.</p>}
                 {count > 0 && <button type="button" disabled={short > 0} onClick={next}>Next</button>}
               </section>

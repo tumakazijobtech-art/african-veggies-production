@@ -72,7 +72,7 @@ async function settle(order) {
 export const payments = express.Router();
 
 payments.post('/pay/start', requireUser, async (req, res) => {
-  const { outletId, items, note = '', email, pickupAt } = req.body ?? {};
+  const { outletId, items, note = '', email, pickupAt, soak } = req.body ?? {};
   const bad = error => res.status(400).json({ error });
   if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email)) return bad('Enter an email address for your receipt');
 
@@ -86,15 +86,23 @@ payments.post('/pay/start', requireUser, async (req, res) => {
   const outlet = outlets.find(o => String(o._id) === outletId);
   if (!outlet) return bad('Choose a pickup outlet');
 
+  // The ids of the vegetables the customer wants soaked.
+  const soaked = new Set(Array.isArray(soak) ? soak : []);
+
   // The total comes from our own prices, never from the browser.
   const lines = [];
   for (const [id, qty] of Object.entries(items ?? {})) {
     if (qty === 0) continue;
     const product = products.find(p => String(p._id) === id);
     if (!product || !Number.isInteger(qty) || qty < 1 || qty > 100) return bad('Check your cart and try again');
-    lines.push({ productId: product._id, name: product.name, price: product.price, wholesale: product.wholesale, qty });
+    lines.push({ productId: product._id, name: product.name, price: product.price, wholesale: product.wholesale, qty, ...(soaked.has(id) && { soak: true }) });
   }
   if (!lines.length) return bad('Your cart is empty');
+
+  // Soaked orders are placed at least a day ahead (Nairobi dates).
+  const nairobiDay = date => date.toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
+  if (lines.some(l => l.soak) && !(pickup && nairobiDay(pickup) > nairobiDay(new Date())))
+    return bad('Soaked vegetables are ordered a day ahead. Pick a time from tomorrow, or choose Keep it dry.');
 
   const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
   const minimum = await minOrder();

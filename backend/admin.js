@@ -41,6 +41,7 @@ admin.get('/admin/overview', only, async (req, res) => {
     outlets: outlets.filter(o => !o.removed),
     farmers: await col('users').find({ role: 'farmer' }, { projection: { name: 1 } }).toArray(),
     orders: orders.slice(0, 100).map(o => ({ id: o._id, total: o.total, status: o.status, pickupAt: o.pickupAt,
+      soak: o.items.filter(i => i.soak).map(i => i.name), note: o.note,
       outlet: outlets.find(x => x._id === o.outletId)?.name, customer: users.find(u => u._id === o.userId)?.name }))
   });
 });
