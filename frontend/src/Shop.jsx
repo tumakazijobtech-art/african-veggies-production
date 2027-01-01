@@ -11,6 +11,7 @@ import PickupPicker, { sameArea } from './PickupPicker.jsx';
 import PickupDetails from './PickupDetails.jsx';
 import StepBar from './StepBar.jsx';
 import Receipt, { loadReceipt, saveReceipt } from './Receipt.jsx';
+import ChangeArea from './ChangeArea.jsx';
 import FavouritePrompt from './FavouritePrompt.jsx';
 import { hasItems, savedOrder as saved } from './order.js';
 import { outletPhoto } from './outletPhoto.js';
@@ -46,10 +47,11 @@ const CHEER_STYLE = {
 export default function Shop() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [homeArea, setHomeArea] = useState(''); // where the signed-in customer lives
+  const [me, setMe] = useState(null); // the signed-in customer, with where they live
+  const homeArea = me?.area ?? '';
   useEffect(() => {
     // If this fails, every area is shown, as before.
-    try { if (localStorage.getItem('av-token')) api('/auth/me').then(d => setHomeArea(d.user?.area ?? '')).catch(() => {}); } catch { /* storage blocked */ }
+    try { if (localStorage.getItem('av-token')) api('/auth/me').then(d => setMe(d.user)).catch(() => {}); } catch { /* storage blocked */ }
   }, []);
   const [minOrder, setMinOrder] = useState(0); // set by the admin; 0 = none
   const [outletId, setOutletId] = useState(() => saved().outletId ?? '');
@@ -147,6 +149,16 @@ export default function Shop() {
   const takeAvailable = () => {
     setOutletId(outlet._id);
     setBasket(b => Object.fromEntries(Object.entries(b).map(([id, q]) => [id, Math.min(q, qtyAt(data.stock, outlet._id, id))])));
+  };
+  // After a move, a favourite outside the new area is dropped, so the old one is not picked again.
+  const moved = user => {
+    setMe(user);
+    if (user.area === me.area) return;
+    setOutletId(''); setFavAnswer('no');
+    if (favOutlet && !sameArea(favOutlet.area, user.area)) {
+      setFavourite('');
+      try { localStorage.setItem('av-favourite', ''); } catch { /* storage blocked */ }
+    }
   };
   // Pickup slots for today and the next 2 days, within opening hours (Nairobi time).
   const slots = outlet ? [0, 1, 2].flatMap(ahead => {
@@ -368,6 +380,7 @@ export default function Shop() {
           <button type="button" className="next-step" disabled={!count || !outlet || short > 0} onClick={next}>{signedIn ? 'Next: pickup' : 'Next: sign up or log in'}</button>
           </>)}
           {current === 3 && outlet && (<>
+            {me && <ChangeArea user={me} onSaved={moved} />}
             {favReady && !favAnswer && (
               <FavouritePrompt outlet={favOutlet}
                 onYes={() => { setOutletId(favOutlet._id); setFavAnswer('yes'); }}
@@ -378,7 +391,7 @@ export default function Shop() {
             ) : (<>
               {favOutlet && !favReady && <p role="status">Your favourite, {favOutlet.name}, does not have your whole cart today.</p>}
               {!ranked.some(o => checks[o._id].full) && <p role="status">No single pickup point has your whole cart. The closest matches are listed first.</p>}
-              <PickupPicker outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} homeArea={homeArea} onFavourite={toggleFavourite}
+              <PickupPicker key={homeArea} outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} homeArea={homeArea} onFavourite={toggleFavourite}
                 onSelect={id => { setOutletId(id); requestAnimationFrame(() => scrollTo(details.current)); }} />
             </>)}
             <div ref={details} className="pickup-details">

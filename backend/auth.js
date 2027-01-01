@@ -141,4 +141,12 @@ auth.post('/login', failures(30), failures(5, req => normalPhone(req.body?.phone
   res.json(session(user));
 });
 
+// For customers who move. Uses the same checks as sign up.
+auth.put('/me/area', requireUser, async (req, res) => {
+  const location = await chosenLocation(req.body);
+  if (!location) return res.status(400).json({ error: 'Choose your institution and area again' });
+  await users.updateOne({ _id: req.user._id }, { $set: location });
+  res.json({ user: publicUser({ ...req.user, ...location }) });
+});
+
 auth.get('/me', requireUser, (req, res) => res.json({ user: publicUser(req.user) }));
