@@ -7,7 +7,7 @@ import { VEG } from './vegContent.js';
 import './Shop.css';
 import './Availability.css';
 import './cart.css';
-import PickupPicker from './PickupPicker.jsx';
+import PickupPicker, { sameArea } from './PickupPicker.jsx';
 import PickupDetails from './PickupDetails.jsx';
 import StepBar from './StepBar.jsx';
 import Receipt, { loadReceipt, saveReceipt } from './Receipt.jsx';
@@ -46,6 +46,11 @@ const CHEER_STYLE = {
 export default function Shop() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [homeArea, setHomeArea] = useState(''); // where the signed-in customer lives
+  useEffect(() => {
+    // If this fails, every area is shown, as before.
+    try { if (localStorage.getItem('av-token')) api('/auth/me').then(d => setHomeArea(d.user?.area ?? '')).catch(() => {}); } catch { /* storage blocked */ }
+  }, []);
   const [minOrder, setMinOrder] = useState(0); // set by the admin; 0 = none
   const [outletId, setOutletId] = useState(() => saved().outletId ?? '');
   const [basket, setBasket] = useState(() => saved().basket ?? {}); // productId -> quantity
@@ -125,9 +130,9 @@ export default function Shop() {
   // How much more the cart needs. Waits for prices, so a saved step is not lost while loading.
   const short = data ? Math.max(0, minOrder - total) : 0;
 
-  // Outlets with the whole cart come first, then the closest matches.
+  // Outlets with the whole cart come first, those in the customer's area ahead of the rest.
   const checks = Object.fromEntries((data?.outlets ?? []).map(o => [o._id, checkOutlet(data.stock, o._id, basket)]));
-  const ranked = [...(data?.outlets ?? [])].sort((x, y) => checks[y._id].full - checks[x._id].full || checks[y._id].supplied - checks[x._id].supplied);
+  const ranked = [...(data?.outlets ?? [])].sort((x, y) => checks[y._id].full - checks[x._id].full || sameArea(y.area, homeArea) - sameArea(x.area, homeArea) || checks[y._id].supplied - checks[x._id].supplied);
   // The visitor's choice, else their favourite if it has everything, else the best match.
   const outlet = data?.outlets.find(o => o._id === outletId) ?? data?.outlets.find(o => o._id === favourite && checks[o._id].full) ?? ranked[0];
   const check = outlet ? checks[outlet._id] : null;
@@ -373,7 +378,7 @@ export default function Shop() {
             ) : (<>
               {favOutlet && !favReady && <p role="status">Your favourite, {favOutlet.name}, does not have your whole cart today.</p>}
               {!ranked.some(o => checks[o._id].full) && <p role="status">No single pickup point has your whole cart. The closest matches are listed first.</p>}
-              <PickupPicker outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} onFavourite={toggleFavourite}
+              <PickupPicker outlets={ranked} selected={outlet._id} favourite={favourite} availability={availability} homeArea={homeArea} onFavourite={toggleFavourite}
                 onSelect={id => { setOutletId(id); requestAnimationFrame(() => scrollTo(details.current)); }} />
             </>)}
             <div ref={details} className="pickup-details">
