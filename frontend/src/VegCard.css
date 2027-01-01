@@ -1,0 +1,36 @@
+#view .veg-search { display: flex; flex-direction: row; align-items: center; gap: 6px; box-sizing: border-box; max-width: 440px; margin: 0 0 18px; padding: 4px 4px 4px 18px; background: #fff; border: 1px solid #d6ded8; border-radius: 999px; box-shadow: none; }
+#view .veg-search input { height: 40px; }
+#view .veg-search button.go { display: grid; place-items: center; width: 40px; height: 40px; background: #2f5c3d; color: #fff; }
+.search-none { margin: -8px 0 18px; color: #6a5a64; }
+#view .veg-search button:focus-visible { outline: 2px solid #2f5c3d; outline-offset: 2px; }
+
+/* The card keeps its original look from Shop.css. This only adds the outer glow. */
+#view .product-card { box-shadow: 0 0 0 2px #c6e265, 0 0 24px 6px rgba(198, 226, 101, .65), 0 0 56px 12px rgba(198, 226, 101, .3); }
+
+/* When the page scrolls to the card, leave room so its top is not under the header. */
+#view .product-card { scroll-margin-top: 140px; }
+
+/* A slow pulse draws the eye to the card. Still for people who prefer reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  #view .product-card { animation: card-glow 2.4s ease-in-out infinite; }
+}
+@keyframes card-glow {
+  0%, 100% { box-shadow: 0 0 0 1px #c6e265, 0 0 10px 2px rgba(198, 226, 101, .35), 0 0 24px 4px rgba(198, 226, 101, .15); }
+  50% { box-shadow: 0 0 0 3px #c6e265, 0 0 30px 10px rgba(198, 226, 101, .75), 0 0 64px 18px rgba(198, 226, 101, .35); }
+}
+
+/* The button flips over along with the card, in both directions. */
+@media (prefers-reduced-motion: no-preference) {
+  #view .veg-side.turning .cook-open, #view .veg-recipe.turning .pill { animation: button-flip .6s ease-in-out .3s; }
+}
+@keyframes button-flip {
+  from { transform: perspective(600px) rotateX(0) scale(1); }
+  50% { transform: perspective(600px) rotateX(180deg) scale(1.08); }
+  to { transform: perspective(600px) rotateX(360deg) scale(1); }
+}
+#view .search-wrap { position: relative; max-width: 440px; }
+#view .search-hints { position: absolute; z-index: 20; top: calc(100% - 14px); left: 0; right: 0; max-height: 260px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: #fff; border: 1px solid #d6ded8; border-radius: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .15); }
+#view .search-hints button { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px 12px; background: none; color: #23301f; border: 0; border-radius: 10px; text-align: left; }
+#view .search-hints button:hover, #view .search-hints button:focus-visible { background: #eef5e0; }
+#view .search-hints button { flex-direction: column; align-items: flex-start; gap: 2px; }
+#view .search-hints .hint-value { color: #5d6b58; }

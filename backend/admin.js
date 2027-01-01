@@ -101,6 +101,17 @@ admin.post('/admin/stock', only, async (req, res) => {
   res.json({ ok: true });
 });
 
+// How many people one bunch feeds. Empty goes back to the built-in text.
+admin.put('/admin/products/:id/serves', only, async (req, res) => {
+  const raw = String(req.body?.serves ?? '').trim(), serves = Number(raw);
+  if (raw && !(Number.isInteger(serves) && serves >= 1 && serves <= 20))
+    return fail(res, 'Enter a whole number from 1 to 20, or leave it empty');
+  const result = await col('products').updateOne({ _id: req.params.id },
+    raw ? { $set: { serves } } : { $unset: { serves: '' } });
+  if (!result.matchedCount) return fail(res, 'Vegetable not found', 404);
+  res.json({ ok: true });
+});
+
 // Up to 3 picture links per vegetable. An empty list goes back to the built-in pictures.
 admin.put('/admin/products/:id/photos', only, async (req, res) => {
   const photos = req.body?.photos;

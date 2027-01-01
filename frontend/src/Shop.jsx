@@ -7,6 +7,7 @@ import { VEG } from './vegContent.js';
 import './Shop.css';
 import './Availability.css';
 import './cart.css';
+import './VegCard.css';
 import PickupPicker, { sameArea } from './PickupPicker.jsx';
 import PickupDetails from './PickupDetails.jsx';
 import StepBar from './StepBar.jsx';
@@ -90,6 +91,7 @@ export default function Shop() {
     return () => clearTimeout(timer);
   }, [cheer]);
   const [search, setSearch] = useState('');
+  const [hints, setHints] = useState(false);
   const [cooking, setCooking] = useState(false);
   const [turned, setTurned] = useState(false); // so the card only animates after a flip
   const [more, setMore] = useState(false);
@@ -105,6 +107,13 @@ export default function Shop() {
     setTurned(false);
     setMore(false);
     scrollTo(product.current);
+  };
+
+  // Flip the card, then bring its top into view once the new side is drawn.
+  const flip = toRecipe => {
+    setCooking(toRecipe);
+    setTurned(true);
+    requestAnimationFrame(() => scrollTo(product.current));
   };
 
   const load = useCallback(() => {
@@ -147,7 +156,7 @@ export default function Shop() {
 
   const productName = id => data.products.find(v => v._id === id)?.name ?? id;
   const shortText = short => short.map(l => l.has ? `only ${l.has} of your ${l.wanted} ${productName(l.productId)}` : `no ${productName(l.productId)}`).join(', ');
-  const availability = o => ({ full: checks[o._id].full, text: checks[o._id].full ? '✅ Has everything' : `⚠️ Has ${shortText(checks[o._id].short)}` });
+  const availability = o => ({ full: checks[o._id].full, text: checks[o._id].full ? 'Has everything' : `Has ${shortText(checks[o._id].short)}` });
   const favOutlet = data?.outlets.find(o => o._id === favourite);
   const favReady = !!favOutlet && checks[favOutlet._id].full;
   const atFavourite = favAnswer === 'yes' && favReady && outlet?._id === favourite;
@@ -342,6 +351,17 @@ export default function Shop() {
     setBusy(false);
   };
   const matches = data?.products.filter(v => `${v.name} ${v.english}`.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
+  // Enter or the search button goes to the best match.
+  const findVeg = e => {
+    e.preventDefault();
+    const term = search.trim().toLowerCase();
+    if (!term || !matches.length) return;
+    const names = v => [v.name, v.english].map(t => String(t ?? '').toLowerCase());
+    const hit = matches.find(v => names(v).includes(term)) ?? matches.find(v => names(v).some(t => t.startsWith(term))) ?? matches[0];
+    e.currentTarget.querySelector('input').blur(); // closes the phone keyboard
+    setSearch('');
+    requestAnimationFrame(() => choose(hit._id));
+  };
   // Batch records for this vegetable. Expected: data.batches = [{ _id, productId, outletId, date, farm }]
   const batches = data?.batches?.filter(b => b.productId === p?._id) ?? [];
   const outletName = id => data.outlets.find(o => o._id === id)?.name ?? 'Pickup outlet';
@@ -365,11 +385,41 @@ export default function Shop() {
             {STEPS.map((step, i) => <li key={step} aria-current={i + 1 === current ? 'step' : undefined}><span>{i + 1 < current ? '✓' : i + 1}</span>{step}</li>)}
           </ol>
           {current === 1 && (<>
-          <h1>What would you like, and how much?</h1>
+          <h1>What would you like & by how much?</h1>
           {!outlet && <p className="muted">No pickup points are open yet. Please check back soon.</p>}
-          <label className="search">Search vegetables
-            <input type="search" value={search} placeholder="e.g. terere, spider plant" onChange={e => setSearch(e.target.value)} />
-          </label>
+<div className="search-wrap"
+  onFocus={e => { if (e.target.tagName === 'INPUT') setHints(true); }}
+  onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setHints(false); }}
+  onKeyDown={e => { if (e.key === 'Escape') setHints(false); }}>
+  <form className="veg-search" role="search" onSubmit={findVeg}>
+    <input type="search" enterKeyHint="search" autoComplete="off" value={search} aria-label="Search vegetables" placeholder="Search vegetables"
+      onChange={e => { setSearch(e.target.value); setHints(true); }} />
+    {search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')}>×</button>}
+    <button type="submit" className="go" aria-label="Search">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+      </svg>
+    </button>
+  </form>
+  {hints && matches.some(v => stock(v._id) > 0) && (
+    <ul className="search-hints" aria-label="Available vegetables">
+      {matches.filter(v => stock(v._id) > 0).map(v => (
+        <li key={v._id}>
+<button type="button" onMouseDown={e => e.preventDefault()}
+  onClick={() => { setSearch(''); setHints(false); document.activeElement?.blur(); choose(v._id); }}>
+  <span>{v.name} <small>{v.english}</small></span>
+  <small className="hint-value">
+    {[`KSh ${v.price} per ${v.unit}`,
+      v.serves ? `Feeds about ${v.serves}` : VEG[v._id]?.serves
+    ].filter(Boolean).join(' · ')}
+  </small>
+</button>
+        </li>
+      ))}
+    </ul>
+  )}
+</div>
+{search.trim() && !matches.length && <p className="search-none" role="status">No vegetable matches that search. Check the spelling or try another name.</p>}
           <article ref={product} className="product-card">
             <div className="veg-flip">
               {cooking && info ? (
@@ -381,12 +431,12 @@ export default function Shop() {
                   ) : <div className="video-box">Video lesson coming soon</div>}
                   <ol className="steps">{info.steps?.map(step => <li key={step}><span>{step}</span></li>)}</ol>
                   <p className="tip">{info.tip}</p>
-                  <button type="button" className="pill" onClick={() => setCooking(false)}>Back to the picture</button>
+                  <button type="button" className="pill" onClick={() => flip(false)}>Back to the picture</button>
                 </section>
               ) : (
                 <div key="picture" className={`veg-side${turned ? ' turning' : ''}`}>
                   <Slider key={p._id} name={p.name} files={p.photos?.length ? p.photos : GALLERY[p._id]} />
-                  {info && <button type="button" className="pill cook-open" onClick={() => { setCooking(true); setTurned(true); }}>How to cook {p.name}</button>}
+                  {info && <button type="button" className="pill cook-open" onClick={() => flip(true)}>How to cook {p.name}</button>}
                 </div>
               )}
             </div>

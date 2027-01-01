@@ -19,7 +19,8 @@ const SOUNDS = {
   tap: () => tone(520, 0, 0.07, 0.035),
   add: () => { tone(587); tone(880, 0.06); },
   remove: () => { tone(440); tone(330, 0.06); },
-  select: () => { tone(659, 0, 0.15); tone(988, 0.08, 0.2); }
+  select: () => { tone(659, 0, 0.15); tone(988, 0.08, 0.2); },
+  flip: () => { tone(392, 0, 0.1); tone(523, 0.07, 0.1); tone(784, 0.14, 0.18); }
 };
 function play(name) {
   try { context ||= new AudioContext(); context.resume(); SOUNDS[name](); } catch { /* no audio on this device */ }
@@ -85,7 +86,10 @@ export default function SoundControls() {
     const onClick = e => {
       if (e.target.closest('.mood-gate') || document.documentElement.dataset.music === 'on') return;
       const button = e.target.closest('button, nav a');
-      if (!muted && button && !button.disabled) play(button.dataset.sound || 'tap');
+      if (muted || !button || button.disabled) return;
+      // The two buttons that turn the vegetable card over.
+      const flips = button.matches('.cook-open, .veg-recipe .pill');
+      play(flips ? 'flip' : button.dataset.sound || 'tap');
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
